@@ -34,14 +34,14 @@
 - Publish after the release commit is on `origin/main`: `gh workflow run release-npm.yml --ref main`. Its `check` job
   runs `verify --release`; its `publish` job (the only one with `id-token: write`) runs `bun run release:publish`, which
   publishes `inline-measure` to npmjs.org with trusted publishing and provenance, tags `v<version>`, then requests
-  Inline Truncate's dependency workflow (`maxvyshniakov/inline-truncate`, `update-dependencies.yml`) and Data Grid's
-  catalog dependency workflow (`maxvyshniakov/data-grid`, `update-catalog-dependencies.yml`). `package-kit publish`
-  refuses npmjs.org outside GitHub Actions.
+  Inline Truncate's and Data Grid's downstream dependency workflows (configured under `publish.notify` in
+  `package-kit.config.mjs`). `package-kit publish` refuses npmjs.org outside GitHub Actions.
 - npmjs.org trusts that workflow file once, the owner's step:
   `npm trust github inline-measure --file release-npm.yml --repo maxvyshniakov/inline-measure`.
-- Inline Truncate (`maxvyshniakov/inline-truncate`, `update-dependencies.yml`) and Data Grid
-  (`maxvyshniakov/data-grid`, `update-catalog-dependencies.yml`, docs/CATALOG-DEPENDENCIES.md) adopt the release
-  through their dependency workflows when their checks pass.
+- Inline Truncate adopts the release through its dependency workflow (maxvyshniakov/inline-truncate#12: cuts and
+  publishes its own release when every check passes, then requests Data Grid). Data Grid adopts the release through its
+  catalog dependency workflow, under the standing approval to release Data Grid when every check passes
+  (maxvyshniakov/data-grid `docs/CATALOG-DEPENDENCIES.md`).
 
 ## After publish
 - `npm view inline-measure version` names the new version; `git ls-remote --tags origin v<version>` shows the tag.
