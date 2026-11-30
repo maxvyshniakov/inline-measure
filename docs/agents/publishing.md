@@ -34,15 +34,19 @@
 - Publish after the release commit is on `origin/main`: `gh workflow run release-npm.yml --ref main`. Its `check` job
   runs `verify --release`; its `publish` job (the only one with `id-token: write`) runs `bun run release:publish`, which
   publishes `inline-measure` to npmjs.org with trusted publishing and provenance, tags `v<version>`, then requests
-  Data Grid's catalog dependency workflow. `package-kit publish` refuses npmjs.org outside GitHub Actions.
+  Inline Truncate's dependency workflow (`maxvyshniakov/inline-truncate`, `update-dependencies.yml`) and Data Grid's
+  catalog dependency workflow (`maxvyshniakov/data-grid`, `update-catalog-dependencies.yml`). `package-kit publish`
+  refuses npmjs.org outside GitHub Actions.
 - npmjs.org trusts that workflow file once, the owner's step:
   `npm trust github inline-measure --file release-npm.yml --repo maxvyshniakov/inline-measure`.
-- Data Grid adopts the release through its catalog dependency workflow, under the standing approval to release Data Grid
-  when every check passes (maxvyshniakov/data-grid docs/CATALOG-DEPENDENCIES.md).
+- Inline Truncate (`maxvyshniakov/inline-truncate`, `update-dependencies.yml`) and Data Grid
+  (`maxvyshniakov/data-grid`, `update-catalog-dependencies.yml`, docs/CATALOG-DEPENDENCIES.md) adopt the release
+  through their dependency workflows when their checks pass.
 
 ## After publish
 - `npm view inline-measure version` names the new version; `git ls-remote --tags origin v<version>` shows the tag.
-- The Data Grid request only warns on failure (the workflow token cannot reach another repository); retry it with
+- Downstream workflow requests only warn on failure (the workflow token cannot reach other repositories) and never roll
+  back or fail publication or tagging; each target's daily schedule is the fallback, or retry both with
   `bunx package-kit notify`.
 
 ## Report

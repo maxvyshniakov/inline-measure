@@ -57,19 +57,23 @@ gh workflow run release-npm.yml --ref main
 owner's step: `npm trust github inline-measure --file release-npm.yml --repo maxvyshniakov/inline-measure`.
 If the tag push fails after publication, rerun the workflow; `bun run release:publish -- --resume` finishes it.
 
-After publication and tag creation, the same command requests Data Grid's
-**Update catalog dependencies** workflow. Its catalog and package dependencies
-advance together only after Data Grid tests and every Storybook render/axe check
-pass. Stable incompatible versions are included; Data Grid cuts and publishes
-its own release when adopting them.
+After publication and tag creation, the same command requests downstream
+dependency workflows for both **Inline Truncate**
+(`maxvyshniakov/inline-truncate`, `update-dependencies.yml` on `main`) and
+**Data Grid** (`maxvyshniakov/data-grid`, `update-catalog-dependencies.yml` on
+`main`). Data Grid's catalog and package dependencies advance together only
+after Data Grid tests and every Storybook render/axe check pass; stable
+incompatible versions are included, and Data Grid cuts and publishes its own
+release when adopting them.
 
-The publishing token needs access to Data Grid with Actions write permission
-for the immediate notification. No additional cross-repository secret is stored.
-If notification fails (including a repository-scoped Actions token), publication
-still succeeds and Data Grid's daily registry check discovers the release.
-Retry only the notification with `bunx package-kit notify`; do not
-republish an existing version. Failed Data Grid checks leave its main and live
-catalog unchanged and appear in its workflow log.
+The publishing token needs access to both downstream repositories with Actions
+write permission for immediate notification. No additional cross-repository
+secret is stored. If a dispatch fails on either target (including with a
+repository-scoped Actions token), publication and tagging still succeed and each
+downstream repository's daily schedule remains the fallback. Retry only the
+notifications with `bunx package-kit notify`; do not republish an existing
+version. Failed downstream checks leave their `main` branches and live catalogs
+unchanged and appear in their workflow logs.
 
 ## Format
 

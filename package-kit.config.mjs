@@ -44,7 +44,10 @@ export default {
     // npmjs.org with trusted publishing and provenance, from .github/workflows/release-npm.yml.
     registry: "npm",
     access: "public",
-    // Data Grid adopts the release through its catalog dependency workflow.
-    notify: [{ repository: "maxvyshniakov/data-grid", workflow: "update-catalog-dependencies.yml", ref: "main" }],
+    // Inline Truncate and Data Grid adopt the release through their dependency workflows.
+    notify: [
+      { repository: "maxvyshniakov/inline-truncate", workflow: "update-dependencies.yml", ref: "main" },
+      { repository: "maxvyshniakov/data-grid", workflow: "update-catalog-dependencies.yml", ref: "main" },
+    ],
   },
 };
