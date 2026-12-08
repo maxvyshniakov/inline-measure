@@ -7,13 +7,14 @@
 - Changelog: `bun run check:changelogs`.
 
 ## Full gate
-- `bun run verify`: changelog, `package-kit check`, build, packed consumer, lint, tests and types, side by side, in about a
-  minute. Steps are declared in `package-kit.config.mjs`.
-- The pre-push hook runs it; run it by hand only to reproduce a hook failure.
+- `bun run verify` (`scripts/verify.mjs`, leased via `scripts/run-leased.mjs 1`): changelog, `package-kit check`, build,
+  packed consumer, lint, tests and types. Declarative local/pre-push steps live in `.lanefather.toml` (`lanefather verify`).
+- The pre-push hook runs `lanefather verify`; run it by hand only to reproduce a hook failure.
 
 ## Heavy checks
-- `bun run verify` and the pre-push hook take one slotfather slot themselves (`package-kit verify`, `package-kit pre-push`).
-  Wrap any new heavy script as `package-kit heavy <slots> <command>`.
+- `bun run verify`, `bun run verify:browser`, and the pre-push hook take one slotfather slot themselves
+  (`scripts/run-leased.mjs` when `slotfather` is on `PATH`, or `lanefather hooks pre-push`).
+  Wrap any new heavy script as `node scripts/run-leased.mjs <slots> <command>` (or `slotfather run -n <slots> -- <command>`).
 
 ## Browser and visual
 - `bun run verify:browser`: correctness (`scripts/perf/run.mjs --correctness`), font loading and inline boxes in
@@ -31,7 +32,8 @@
 
 ## Pins
 - `@maxvyshniakov/package-kit` exact: each commit's gate is the kit its lockfile records. Raise it with each
-  package-kit release, then `bunx package-kit hooks sync` and the workflow references (`package-kit check` fails until
-  they match).
+  package-kit release, then run `lanefather hooks sync` (for `pre-push` and `reference-transaction`),
+  `bunx package-kit hooks sync` (for package-kit managed hooks), and update the workflow references
+  (`package-kit check` fails until they match).
 - Bun 1.4.4 (`packageManager`, package-kit's `actions/setup-bun`): 1.3.14 and older trust the compromised eMudhra
   chains. Keep the floor; it moves only with package-kit.

@@ -11,7 +11,7 @@ Firefox uses installed Firefox through the `moz-firefox` BiDi channel; pass
 
 `bun run verify:browser` runs the correctness, font-loading and inline-box
 checks in all three engines, each stopped with its process tree after 2 minutes
-(`verify.browser` in `package-kit.config.mjs`); the commands below run one part:
+(`scripts/verify.mjs --browser`); the commands below run one part:
 
 ```sh
 bun run check:browser --browser chromium
