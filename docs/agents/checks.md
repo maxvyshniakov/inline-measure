@@ -2,13 +2,16 @@
 
 ## Focused
 - Unit tests: `bunx vitest --config vitest.config.ts run src/<file>.test.ts`.
+- Oracles: `bun run test:oracles` (`src/oracles/`, fixed seeds, calibrations and determinism only, as in the gate).
+  `bun run test` leaves them out. `bun run test:oracles:deep` adds random seeds and 25 times the runs; run it after
+  changing `src/multiline-internal.ts`. A failure prints a `Replay:` command. Never weaken a law to clear one.
 - Types: `bun run typecheck:fast` (the build config only), `bun run typecheck` (build and tests).
 - Lint: `bun run lint`.
 - Changelog: `bun run check:changelogs`.
 
 ## Full gate
 - `bun run verify` (`scripts/verify.mjs`, leased via `scripts/run-leased.mjs 1`): changelog, `package-kit check`, build,
-  packed consumer, lint, tests and types. Declarative local/pre-push steps live in `.lanefather.toml` (`lanefather verify`).
+  packed consumer, lint, tests, oracles and types. Declarative local/pre-push steps live in `.lanefather.toml` (`lanefather verify`).
 - The pre-push hook runs `lanefather verify`; run it by hand only to reproduce a hook failure.
 
 ## Heavy checks
@@ -31,6 +34,7 @@
   they are independent of this harness. Unit tests still run in happy-dom.
 
 ## Pins
+- `@tanstack/oracles` and `fast-check` exact: a `Replay:` seed only reproduces with the same versions.
 - `@maxvyshniakov/package-kit` exact: each commit's gate is the kit its lockfile records. Raise it with each
   package-kit release, then run `lanefather hooks sync` (for `pre-push` and `reference-transaction`),
   `bunx package-kit hooks sync` (for package-kit managed hooks), and update the workflow references
