@@ -40,6 +40,7 @@
 import { differs, oracleProperty, pass, violation } from "@tanstack/oracles";
 import type { Observation } from "@tanstack/oracles";
 import fc from "fast-check";
+import { LineBreaker } from "linebreak";
 import {
   collapseWhitespace,
   computeMultilineMinContentWidth,
@@ -50,6 +51,7 @@ import {
   IDEOGRAPHS,
   LETTERS,
   MARKS,
+  collapsedOf,
   splitAtWhitespace,
   textOf,
   tokensOf,
@@ -159,22 +161,27 @@ oracleProperty({
 
 const collapseOnce = (collapse: (value: string) => string) =>
   (history: Text, observe: (checkpoint: string, value: unknown) => void) => {
-    observe("tokens", splitAtWhitespace(collapse(textOf(history))));
+    const collapsed = collapse(textOf(history));
+    observe("collapsed", collapsed);
+    observe("tokens", splitAtWhitespace(collapsed));
   };
 
 oracleProperty({
   id: "collapse-tokens",
   owns: ["src/multiline-internal.ts#collapseWhitespace"],
   law: {
-    statement: "For every text, collapsing keeps the sequence of tokens between collapsible whitespace.",
+    statement: "For every text, collapsing turns each run of collapsible whitespace into one space, drops leading whitespace, and preserves the token sequence.",
     authority: AUTHORITY,
-    limits: "Whitespace left in the result is not judged here; the widest-run law charges it a width.",
+    limits: "Only tests the collapsible characters in COLLAPSIBLE and the marks in MARKS.",
   },
   histories: collapseHistories,
-  model: tokensOf,
+  model: (history) => ({ collapsed: collapsedOf(history), tokens: tokensOf(history) }),
   reached: collapseStates,
   driver: collapseOnce(collapseWhitespace),
-  check: (_, trace, expected) => differs("tokens", "token sequence", at(trace, "tokens"), expected) ?? pass,
+  check: (_, trace, expected) =>
+    differs("tokens", "token sequence", at(trace, "tokens"), expected.tokens)
+    ?? differs("collapsed", "canonical whitespace collapse", at(trace, "collapsed"), expected.collapsed)
+    ?? pass,
   calibrations: [
     {
       name: "a no-break space collapses like a space",
@@ -187,6 +194,12 @@ oracleProperty({
       law: "token sequence",
       history: { constructed: "padded text with a no-break space" },
       driver: collapseOnce((value) => value.replace(/[\t\n\v\f\r \u2028\u2029]+/g, "")),
+    },
+    {
+      name: "multi-space runs are left uncollapsed",
+      law: "canonical whitespace collapse",
+      history: { constructed: "padded text with a no-break space" },
+      driver: collapseOnce((value) => value.replace(/[\t\n\v\f\r\u2028\u2029]/g, " ").replace(/^ +/, "")),
     },
     {
       name: "the last token is lost",
@@ -219,7 +232,9 @@ const measure = (prepared: Prepared, lines: number, glyphWidths: Widths) =>
 const measureRuns = (prepare: (value: string) => Prepared) =>
   (history: WidthHistory, observe: (checkpoint: string, value: unknown) => void) => {
     const lines = Math.max(1, unbreakableRuns(history.text).length + history.spareLines);
-    observe("width", measure(prepare(textOf(history.text)), lines, history.widths));
+    const prepared = prepare(textOf(history.text));
+    observe("collapsed", prepared.collapsed);
+    observe("width", measure(prepared, lines, history.widths));
   };
 
 /** States name what the widest run ends in or contains, so a wrong cut there changes the answer. */
@@ -229,10 +244,18 @@ function widthStates({ text: history, widths: glyphWidths }: WidthHistory) {
   const widestRuns = runs.filter((run) => widthOf(glyphWidths, run) === widest);
   const states: string[] = [];
   if (!Number.isInteger(widest)) states.push("fractional widest run");
-  if (widestRuns.every((run) => run.includes(MARKS.noBreakSpace))) states.push("widest run holds a no-break space");
+  if (widestRuns.length > 0 && widestRuns.every((run) => run.includes(MARKS.noBreakSpace))) {
+    states.push("widest run holds a no-break space");
+  }
   const softHyphenated = history.words.slice(0, -1).some(({ after, glyphs: value }) =>
-    "mark" in after && after.mark === "softHyphen" && widestRuns.length === 1 && widestRuns[0] === `${value}-`);
+    "mark" in after
+    && (after.mark === "softHyphen" || after.mark === "doubleSoftHyphen")
+    && widestRuns.length === 1
+    && widestRuns[0] === `${value}-`);
   if (softHyphenated) states.push("widest run ends at a soft hyphen");
+  if (history.words.slice(0, -1).some(({ after }) => "mark" in after && after.mark === "doubleSoftHyphen")) {
+    states.push("consecutive soft hyphens");
+  }
   if (history.words.slice(0, -1).some(({ after }) => "whitespace" in after && after.whitespace.length > 1)) {
     states.push("mixed whitespace between words");
   }
@@ -244,6 +267,11 @@ function widthStates({ text: history, widths: glyphWidths }: WidthHistory) {
 
 const SOFT_HYPHEN: WidthHistory = {
   text: plain(marked("mW", "softHyphen"), spaced("ii")),
+  widths: WIDTHS,
+  spareLines: 0,
+};
+const DOUBLE_SOFT_HYPHEN: WidthHistory = {
+  text: plain(marked("mW", "doubleSoftHyphen"), spaced("ii")),
   widths: WIDTHS,
   spareLines: 0,
 };
@@ -279,6 +307,7 @@ oracleProperty({
       "fractional widest run",
       "widest run holds a no-break space",
       "widest run ends at a soft hyphen",
+      "consecutive soft hyphens",
       "mixed whitespace between words",
       "adjacent ideographs",
     ],
@@ -286,15 +315,19 @@ oracleProperty({
     fixedSeeds: FIXED_SEEDS,
     constructed: [
       { name: "soft hyphen", enters: ["widest run ends at a soft hyphen", "fractional widest run"], build: () => SOFT_HYPHEN },
+      { name: "consecutive soft hyphens", enters: ["consecutive soft hyphens", "widest run ends at a soft hyphen"], build: () => DOUBLE_SOFT_HYPHEN },
       { name: "no-break space", enters: ["widest run holds a no-break space"], build: () => GLUED },
       { name: "whitespace", enters: ["mixed whitespace between words"], build: () => WHITESPACE },
       { name: "ideographs", enters: ["adjacent ideographs"], build: () => CJK },
     ],
   },
-  model: (history) => widestRunWidth(history.text, history.widths),
+  model: (history) => ({ collapsed: collapsedOf(history.text), width: widestRunWidth(history.text, history.widths) }),
   reached: widthStates,
   driver: measureRuns(prepareWrapText),
-  check: (_, trace, expected) => differs("width", "widest run", at(trace, "width"), expected) ?? pass,
+  check: (_, trace, expected) =>
+    differs("width", "widest run", at(trace, "width"), expected.width)
+    ?? differs("collapsed", "prepared collapsed text", at(trace, "collapsed"), expected.collapsed)
+    ?? pass,
   calibrations: [
     {
       name: "the width is rounded down",
@@ -318,6 +351,15 @@ oracleProperty({
       driver: measureRuns((value) => prepareWrapText(value.replaceAll(MARKS.softHyphen, ""))),
     },
     {
+      name: "prepared collapsed strips soft hyphens",
+      law: "prepared collapsed text",
+      history: { constructed: "soft hyphen" },
+      driver: measureRuns((value) => {
+        const prepared = prepareWrapText(value);
+        return { ...prepared, collapsed: prepared.normalized };
+      }),
+    },
+    {
       name: "a line breaks at a no-break space",
       law: "widest run",
       history: { constructed: "no-break space" },
@@ -328,8 +370,11 @@ oracleProperty({
       law: "widest run",
       history: { constructed: "whitespace" },
       driver: measureRuns((value) => {
-        const opportunities = [...value.matchAll(/[\t\n ]+(?=\S)|$/g)]
-          .map((match) => ({ position: match.index + match[0].length, softHyphen: false }));
+        const breaker = new LineBreaker(value);
+        const opportunities: { position: number; softHyphen: boolean }[] = [];
+        for (let lineBreak = breaker.nextBreak(); lineBreak; lineBreak = breaker.nextBreak()) {
+          opportunities.push({ position: lineBreak.position, softHyphen: false });
+        }
         return { collapsed: value, normalized: value, opportunities };
       }),
     },

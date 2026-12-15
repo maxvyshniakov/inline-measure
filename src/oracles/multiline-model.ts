@@ -16,6 +16,8 @@ export const MARKS = {
   zeroWidthSpace: "\u200b",
   /** Soft hyphen: break after, and a line that ends there shows a hyphen. */
   softHyphen: "\u00ad",
+  /** Consecutive soft hyphens collapse to one break opportunity at the same normalized offset. */
+  doubleSoftHyphen: "\u00ad\u00ad",
   /** GL: no break, and not collapsible although `\s` matches it. */
   noBreakSpace: "\u00a0",
   /** WJ: no break, no width. */
@@ -95,7 +97,7 @@ export function unbreakableRuns({ words }: Text) {
       run += MARKS[mark];
       return;
     }
-    if (mark === "hyphen" || mark === "softHyphen") run += MARKS.hyphen;
+    if (mark === "hyphen" || mark === "softHyphen" || mark === "doubleSoftHyphen") run += MARKS.hyphen;
     runs.push(run);
     run = "";
   });
@@ -121,6 +123,12 @@ export function tokensOf({ words }: Text) {
     token = "";
   });
   return tokens;
+}
+
+/** The canonical collapsed string: internal collapsible runs become one space, leading drops, trailing becomes one space if non-empty. */
+export function collapsedOf(history: Text) {
+  const tokens = tokensOf(history);
+  return tokens.length === 0 ? "" : tokens.join(" ") + (history.trailing.length > 0 ? " " : "");
 }
 
 /** Splits an observed string at collapsible whitespace, character by character. */

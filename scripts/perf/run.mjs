@@ -83,7 +83,7 @@ try {
     environment: {
       hostname: hostname(), platform: platform(), release: release(), arch: arch(), cpu: cpus()[0]?.model,
       viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1,
-      font: "@fontsource/inter 5.3.0 latin 400", samples, iterations,
+      font: "@fontsource/inter 5.3.2 latin 400", samples, iterations,
       harnessVersion: 2, scenarioPattern,
       workloadDigest: workloadHash.digest("hex"),
       timingMethod: "median of repeated batches; timing comparison method recorded in comparison.method",
