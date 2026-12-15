@@ -4,6 +4,16 @@ Versions and release rules: [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ## Unreleased
 
+### Changed
+
+- Depends on `linebreak` `^2.2.0` instead of `^2.0.0`: Unicode 18 line-break data and rules instead
+  of 15, and its own type declarations. Break opportunities change for some text, so
+  `measureInlineTextMultilineWidth` can return a different width for it: curly quotes between CJK
+  characters and Hebrew words joined by a hyphen can now break there, as in Chromium and WebKit;
+  a space before a number starting with a dot (`a .5`) breaks; a hyphen after a space stays with
+  the next word (`a -b`); and a slash between a letter and a digit (`x/5`) is a break opportunity,
+  which browsers do not take. A minified bundle grows by about 4 KB gzipped.
+
 ## 0.6.0 - 2026-11-27
 
 ### Breaking

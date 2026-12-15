@@ -2,6 +2,8 @@
 // Verification steps live in .lanefather.toml and scripts/verify.mjs.
 
 export default {
+  // Slots the release gate leases for verification and the browser checks.
+  release: { slots: 1 },
   publish: {
     // npmjs.org with trusted publishing and provenance, from .github/workflows/release-npm.yml.
     registry: "npm",
