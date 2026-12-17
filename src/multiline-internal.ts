@@ -21,12 +21,13 @@ export function collapseWhitespace(text: string) {
   return collapsed.charCodeAt(0) === 32 ? collapsed.slice(1) : collapsed;
 }
 
-export function prepareWrapText(text: string): {
+/** `keepSpaces` is for text whose `white-space` keeps them, without line breaks. */
+export function prepareWrapText(text: string, keepSpaces = false): {
   collapsed: string;
   normalized: string;
   opportunities: WrapOpportunity[];
 } {
-  const withSoftHyphens = collapseWhitespace(text);
+  const withSoftHyphens = keepSpaces ? text : collapseWhitespace(text);
   const firstShy = withSoftHyphens.indexOf("\u00ad");
   const opportunities: WrapOpportunity[] = [];
 

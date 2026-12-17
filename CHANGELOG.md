@@ -4,6 +4,12 @@ Versions and release rules: [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ## Unreleased
 
+### Added
+
+- `countInlineTextLines` in `inline-measure/multiline`: how many lines a text takes at a given
+  width, with the element's `white-space` and `overflow-wrap`, optionally at another `fontSize` and
+  only up to `maxLines`. It measures with Canvas and causes no layout.
+
 ### Changed
 
 - Depends on `linebreak` `^2.2.0` instead of `^2.0.0`: Unicode 18 line-break data and rules instead

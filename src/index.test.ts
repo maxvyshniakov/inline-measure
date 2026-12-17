@@ -816,7 +816,9 @@ describe("inline-measure exports", () => {
         "parseCssPixelValue",
       ],
       "./multiline": [
+        "InlineTextLineCountInput",
         "InlineTextMultilineMeasureInput",
+        "countInlineTextLines",
         "measureInlineTextMultilineWidth",
       ],
       "./testing": [

@@ -36,6 +36,24 @@ Exact multiline calls reuse one detached probe pair per document, refreshing
 text and changed typography on each call. Widths and heights are not cached;
 the native check runs again and removes its probes before returning.
 
+`countInlineTextLines`, from the same entrypoint, answers the opposite question:
+how many lines `text` takes at a given `width`, the content width without
+padding and border. It follows the element's `white-space` (line breaks and
+blank lines of a textarea count) and `overflow-wrap`, measures with Canvas and
+causes no layout, so it can run on each keystroke. `fontSize` counts as if the
+element had another size, and `maxLines` stops early and returns `maxLines + 1`:
+
+```ts
+import { countInlineTextLines } from "inline-measure/multiline";
+
+const size = [30, 24, 18].find((fontSize) =>
+  countInlineTextLines({ sourceElement: textarea, text, width, fontSize, maxLines: 3 }) <= 3,
+) ?? 16;
+```
+
+With `fontSize`, a `letter-spacing` in `em` keeps the pixels it has at the
+element's own size. Tabs are measured as Canvas draws them, not to tab stops.
+
 Reusable Canvas measurers and tabular glyph calibration refresh after font
 loading cycles. Load the required fonts before the first measurement so its
 initial answer uses the intended font.
@@ -99,7 +117,8 @@ that `auto` accuracy calibrated against the DOM.
 - TypeScript types exported from the root entrypoint: `InlineMeasureAccuracy`,
   `InlineTextMeasureInput`, and `InlineMeasureStyleMap` (a partial map of
   `CSSStyleDeclaration` property names to string values). From
-  `inline-measure/multiline`: `InlineTextMultilineMeasureInput`.
+  `inline-measure/multiline`: `InlineTextMultilineMeasureInput` and
+  `InlineTextLineCountInput`.
 
 ## Install
 

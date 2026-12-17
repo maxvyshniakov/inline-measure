@@ -17,6 +17,8 @@ import {
   type InlineMeasureAccuracy,
 } from "./index.js";
 
+export { countInlineTextLines, type InlineTextLineCountInput } from "./line-count.js";
+
 export interface InlineTextMultilineMeasureInput {
   accuracy?: InlineMeasureAccuracy;
   sourceElement: HTMLElement;
