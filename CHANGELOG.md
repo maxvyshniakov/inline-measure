@@ -4,6 +4,8 @@ Versions and release rules: [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ## Unreleased
 
+## 0.6.1 - 2026-12-17
+
 ### Added
 
 - `countInlineTextLines` in `inline-measure/multiline`: about how many lines a text takes at a given
