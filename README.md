@@ -37,7 +37,7 @@ text and changed typography on each call. Widths and heights are not cached;
 the native check runs again and removes its probes before returning.
 
 `countInlineTextLines`, from the same entrypoint, answers the opposite question:
-how many lines `text` takes at a given `width`, the content width without
+about how many lines `text` takes at a given `width`, the content width without
 padding and border. It follows the element's `white-space` (line breaks and
 blank lines of a textarea count) and `overflow-wrap`, measures with Canvas and
 causes no layout, so it can run on each keystroke. `fontSize` counts as if the
@@ -51,8 +51,14 @@ const size = [30, 24, 18].find((fontSize) =>
 ) ?? 16;
 ```
 
-With `fontSize`, a `letter-spacing` in `em` keeps the pixels it has at the
-element's own size. Tabs are measured as Canvas draws them, not to tab stops.
+The count is an estimate: a line that fits by a fraction of a pixel can go
+either way, and it does not follow `word-break: break-all` and `keep-all`,
+`white-space: break-spaces` (counted as `pre-wrap`), `word-spacing`,
+`text-indent` and `hyphens: auto`. Text without spaces in Thai, Lao or Khmer
+breaks only as `overflow-wrap` allows. With `fontSize`, a `letter-spacing` in
+`em` keeps the pixels it has at the element's own size. Tabs are measured as
+Canvas draws them, not to tab stops. Pass `maxLines` for long text: the cost
+then depends on those lines and not on the whole text.
 
 Reusable Canvas measurers and tabular glyph calibration refresh after font
 loading cycles. Load the required fonts before the first measurement so its

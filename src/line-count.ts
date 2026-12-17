@@ -20,6 +20,7 @@ export interface InlineTextLineCountInput {
 
 const LINE_BREAK_RE = /\r\n|[\n\r]/;
 const COLLAPSIBLE_RE = /[\t ]+/g;
+const COLLAPSIBLE_ONLY_RE = /^[\t\n\r ]*$/;
 
 /** How `white-space` treats line breaks, spaces and wrapping. */
 function resolveWhiteSpace(computed: CSSStyleDeclaration) {
@@ -45,7 +46,11 @@ function breaksInsideWords(computed: CSSStyleDeclaration) {
     || computed.wordBreak === "break-all";
 }
 
-/** End of the longest start of the word that fits; at least one character. */
+/**
+ * End of the longest part of `value` from `start` that fits; at least one
+ * character. Grows from a short part, so that a long word is not measured
+ * whole for each of its lines.
+ */
 function findFittingEnd(
   value: string,
   start: number,
@@ -53,38 +58,54 @@ function findFittingEnd(
   width: number,
   measure: (value: string) => number,
 ) {
-  const ends: number[] = [];
-  let position = start;
-  for (const character of value.slice(start, end)) {
-    position += character.length;
-    ends.push(position);
+  const isCharacterStart = (position: number) => {
+    const code = value.charCodeAt(position);
+    return !(code >= 0xdc00 && code <= 0xdfff);
+  };
+  const fits = (position: number) => measure(value.slice(start, position)) <= width;
+
+  let low = start;
+  let high = start;
+  let step = 16;
+  while (high < end) {
+    high = Math.min(end, high + step);
+    if (!fits(high)) break;
+    if (high === end) return end;
+    low = high;
+    step *= 2;
   }
-  let low = 0;
-  let high = ends.length - 1;
-  while (low < high) {
-    const middle = Math.ceil((low + high) / 2);
-    if (measure(value.slice(start, ends[middle])) <= width) low = middle;
-    else high = middle - 1;
+  while (high - low > 1) {
+    const middle = (low + high) >> 1;
+    if (fits(middle)) low = middle;
+    else high = middle;
   }
-  return ends[low]!;
+  while (low > start && !isCharacterStart(low)) low -= 1;
+  if (low > start) return low;
+  let first = start + 1;
+  while (first < end && !isCharacterStart(first)) first += 1;
+  return first;
 }
 
 /**
- * How many lines `text` takes at `width`, with the element's font, `white-space`
- * and `overflow-wrap`. Measures with canvas and causes no layout.
+ * An estimate of the lines `text` takes at `width`, with the element's font,
+ * `white-space` and `overflow-wrap`. Measures with canvas and causes no layout.
  */
 export function countInlineTextLines({
   sourceElement,
   text,
-  width,
+  width: givenWidth,
   fontSize,
   maxLines = Number.POSITIVE_INFINITY,
 }: InlineTextLineCountInput): number {
+  // A hidden element gives 0 less its padding.
+  const width = givenWidth > 0 ? givenWidth : 0;
   const computed = window.getComputedStyle(sourceElement);
   const { keepBreaks, keepSpaces, wrap } = resolveWhiteSpace(computed);
   const transformed = applyTextTransform(text, computed.textTransform);
   const paragraphs = keepBreaks ? transformed.split(LINE_BREAK_RE) : [transformed];
-  if (!keepBreaks && !transformed.trim()) return 0;
+  // Outside a textarea, nothing stands on the line after the last break.
+  if (keepBreaks && sourceElement.localName !== "textarea" && !paragraphs.at(-1)) paragraphs.pop();
+  if (!keepBreaks && COLLAPSIBLE_ONLY_RE.test(transformed)) return 0;
   if (!wrap) return Math.min(paragraphs.length, maxLines + 1);
 
   if (typeof document !== "undefined") watchFontLoads(document.fonts);
@@ -117,7 +138,7 @@ export function countInlineTextLines({
           if (lines > maxLines) return lines;
           lineStart = previousEnd;
         }
-        while (breakWords && !fits()) {
+        while (breakWords && lineStart < contentEnd) {
           const end = findFittingEnd(normalized, lineStart, contentEnd, width, measure);
           if (end >= contentEnd) break;
           lineStart = end;

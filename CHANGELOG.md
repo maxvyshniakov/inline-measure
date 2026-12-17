@@ -6,7 +6,7 @@ Versions and release rules: [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ### Added
 
-- `countInlineTextLines` in `inline-measure/multiline`: how many lines a text takes at a given
+- `countInlineTextLines` in `inline-measure/multiline`: about how many lines a text takes at a given
   width, with the element's `white-space` and `overflow-wrap`, optionally at another `fontSize` and
   only up to `maxLines`. It measures with Canvas and causes no layout.
 
