@@ -62,7 +62,7 @@ then depends on those lines and not on the whole text.
 
 `measureInlineTextLineWidths` takes the same input and lays the text out the
 same way, so it returns one width per line `countInlineTextLines` counts: the
-pixels each line draws, without the spaces that hang at its end, and `0` for a
+pixels each line draws, without the white space at its end, and `0` for a
 blank line. A word that `overflow-wrap` does not let break keeps its whole
 width, which can exceed `width`. `maxLines` returns the first `maxLines` widths.
 It measures each line once more with Canvas and causes no layout, with the same
@@ -73,7 +73,7 @@ import { measureInlineTextLineWidths } from "inline-measure/multiline";
 
 // Each line's share of the field, to draw a placeholder in the text's shape.
 const shares = measureInlineTextLineWidths({ sourceElement: textarea, text, width, maxLines: 24 })
-  .map((lineWidth) => Math.min(1, lineWidth / width));
+  .map((lineWidth) => (width > 0 ? Math.min(1, lineWidth / width) : 0));
 ```
 
 Reusable Canvas measurers and tabular glyph calibration refresh after font

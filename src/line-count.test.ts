@@ -67,6 +67,12 @@ describe("countInlineTextLines", () => {
     expect(count("aa bb cc dd", 50)).toBe(2);
   });
 
+  it("lets tabs hang at the end of a line where white-space keeps them", () => {
+    expect(count("aaaa\tbbbb", 40)).toBe(2);
+    expect(count("aaaa\tbbbb", 40, { overflowWrap: "anywhere" })).toBe(2);
+    expect(count("aaaa \t bbbb", 40, { overflowWrap: "anywhere" })).toBe(2);
+  });
+
   it("counts line breaks and blank lines where white-space keeps them", () => {
     expect(count("a\n\nb", 100)).toBe(3);
     expect(count("a\r\nb\n", 100)).toBe(3);
@@ -163,6 +169,13 @@ describe("measureInlineTextLineWidths", () => {
     expect(widths("aaaa     bbbb", 40)).toEqual([40, 40]);
     expect(widths("aa bb cc dd", 50)).toEqual([50, 50]);
     expect(widths("aa bb cc d", 50)).toEqual([50, 40]);
+  });
+
+  it("leaves out tabs that hang at the end of a line", () => {
+    expect(widths("aaaa\tbbbb", 40)).toEqual([40, 40]);
+    expect(widths("aaaa\tbbbb", 40, { overflowWrap: "anywhere" })).toEqual([40, 40]);
+    expect(widths("aaaa \t bbbb", 40, { overflowWrap: "anywhere" })).toEqual([40, 40]);
+    expect(widths("aa\tbb", 100)).toEqual([50]);
   });
 
   it("gives a blank line 0 where white-space keeps it", () => {

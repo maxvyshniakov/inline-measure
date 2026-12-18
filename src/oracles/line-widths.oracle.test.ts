@@ -37,7 +37,7 @@ import { IDEOGRAPHS, LETTERS, MARKS, textOf, widthOf } from "./multiline-model";
 import type { Mark, Text, Widths, Word } from "./multiline-model";
 
 const FIXED_SEEDS = [7, 1729, 20261218];
-const AUTHORITY = "nomlex review C2 F4: the source's line shape comes from inline-measure";
+const AUTHORITY = "README, measureInlineTextLineWidths: one width per line countInlineTextLines counts";
 
 type WhiteSpace = "normal" | "nowrap" | "pre" | "pre-wrap" | "pre-line";
 

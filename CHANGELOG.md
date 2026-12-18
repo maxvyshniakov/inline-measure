@@ -15,8 +15,12 @@ Versions and release rules: [docs/VERSIONING.md](docs/VERSIONING.md).
 
 - `countInlineTextLines` no longer puts a line wider than `width` where `overflow-wrap` breaks a
   word and the rest of it ends at a soft hyphen: the hyphen did not fit, and the last character now
-  goes on the next line, as in Firefox (Chromium takes as many lines). Such text can count one line
-  more than before.
+  goes on the next line, as in Firefox (Chromium takes as many lines; WebKit lets the hyphen
+  overflow). Such text can count one line more than before.
+- `countInlineTextLines` lets tabs at the end of a line hang where `white-space` keeps them, as it
+  already did spaces: in a `pre-wrap` textarea, a tab where the text wraps no longer pushes the line
+  past `width`, and with `overflow-wrap` it no longer takes a line of its own, as in Chromium and
+  WebKit (Firefox gives it one). Such text can count one line fewer than before.
 
 ## 0.6.1 - 2026-12-17
 

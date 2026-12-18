@@ -4,7 +4,7 @@ import {
   resolveCanvasStyleFromComputed,
   watchFontLoads,
 } from "./internal.js";
-import { prepareWrapText, trimTrailingCollapsibleSpacePosition } from "./multiline-internal.js";
+import { prepareWrapText } from "./multiline-internal.js";
 
 export interface InlineTextLineCountInput {
   /** The element whose font and wrapping styles the text has. */
@@ -46,16 +46,30 @@ function breaksInsideWords(computed: CSSStyleDeclaration) {
     || computed.wordBreak === "break-all";
 }
 
-/**
- * End of the longest part of `value` from `start` that fits; at least one
- * character. Grows from a short part, so that a long word is not measured
- * whole for each of its lines.
- */
 const isCharacterStart = (value: string, position: number) => {
   const code = value.charCodeAt(position);
   return !(code >= 0xdc00 && code <= 0xdfff);
 };
 
+/**
+ * Start of the spaces and tabs that end `value` before `position`: they hang
+ * past the edge of a line. Collapsed text has no tabs left.
+ */
+function trimTrailingWhiteSpacePosition(value: string, position: number) {
+  let trimmed = position;
+  while (trimmed > 0) {
+    const code = value.charCodeAt(trimmed - 1);
+    if (code !== 32 && code !== 9) break;
+    trimmed -= 1;
+  }
+  return trimmed;
+}
+
+/**
+ * End of the longest part of `value` from `start` that fits; at least one
+ * character. Grows from a short part, so that a long word is not measured
+ * whole for each of its lines.
+ */
 function findFittingEnd(
   value: string,
   start: number,
@@ -94,7 +108,7 @@ export interface InlineTextLineWidthsInput extends Omit<InlineTextLineCountInput
 
 /**
  * Lays `text` out at `width` and calls `onLine` with what each line draws, in
- * order: without the spaces that hang at its end, with the hyphen of a soft
+ * order: without the white space at its end, with the hyphen of a soft
  * hyphen it ends at. Returns the number of lines, or `maxLines + 1` when it
  * stops early; `onLine` is then called for the first `maxLines` lines.
  */
@@ -135,8 +149,8 @@ function layOutInlineTextLines(
     );
     // What a line from `lineStart` draws when it ends at `position`.
     const drawn = (lineStart: number, position: number, softHyphen: boolean) => {
-      // Spaces at the end of a line hang past its edge.
-      const line = normalized.slice(lineStart, Math.max(lineStart, trimTrailingCollapsibleSpacePosition(normalized, position)));
+      // White space at the end of a line hangs past its edge.
+      const line = normalized.slice(lineStart, Math.max(lineStart, trimTrailingWhiteSpacePosition(normalized, position)));
       return softHyphen && position < normalized.length ? `${line}-` : line;
     };
     if (!wrap) {
@@ -155,7 +169,7 @@ function layOutInlineTextLines(
           if (lines > maxLines) return lines;
           lineStart = previousEnd;
         }
-        const contentEnd = trimTrailingCollapsibleSpacePosition(normalized, position);
+        const contentEnd = trimTrailingWhiteSpacePosition(normalized, position);
         while (breakWords && lineStart < contentEnd) {
           let end = findFittingEnd(normalized, lineStart, contentEnd, width, measure);
           if (end >= contentEnd) {
@@ -190,8 +204,8 @@ export function countInlineTextLines(input: InlineTextLineCountInput): number {
 
 /**
  * The width in pixels of each line `text` takes at `width`, as
- * `countInlineTextLines` lays it out: what the line draws, without the spaces
- * that hang at its end, so a blank line is 0. A word that overflow-wrap does
+ * `countInlineTextLines` lays it out: what the line draws, without the white
+ * space at its end, so a blank line is 0. A word that overflow-wrap does
  * not let break keeps its whole width, which can exceed `width`. Measures with
  * canvas and causes no layout.
  */
