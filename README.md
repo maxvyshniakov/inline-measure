@@ -60,6 +60,22 @@ breaks only as `overflow-wrap` allows. With `fontSize`, a `letter-spacing` in
 Canvas draws them, not to tab stops. Pass `maxLines` for long text: the cost
 then depends on those lines and not on the whole text.
 
+`measureInlineTextLineWidths` takes the same input and lays the text out the
+same way, so it returns one width per line `countInlineTextLines` counts: the
+pixels each line draws, without the spaces that hang at its end, and `0` for a
+blank line. A word that `overflow-wrap` does not let break keeps its whole
+width, which can exceed `width`. `maxLines` returns the first `maxLines` widths.
+It measures each line once more with Canvas and causes no layout, with the same
+limits as the count:
+
+```ts
+import { measureInlineTextLineWidths } from "inline-measure/multiline";
+
+// Each line's share of the field, to draw a placeholder in the text's shape.
+const shares = measureInlineTextLineWidths({ sourceElement: textarea, text, width, maxLines: 24 })
+  .map((lineWidth) => Math.min(1, lineWidth / width));
+```
+
 Reusable Canvas measurers and tabular glyph calibration refresh after font
 loading cycles. Load the required fonts before the first measurement so its
 initial answer uses the intended font.
@@ -123,8 +139,8 @@ that `auto` accuracy calibrated against the DOM.
 - TypeScript types exported from the root entrypoint: `InlineMeasureAccuracy`,
   `InlineTextMeasureInput`, and `InlineMeasureStyleMap` (a partial map of
   `CSSStyleDeclaration` property names to string values). From
-  `inline-measure/multiline`: `InlineTextMultilineMeasureInput` and
-  `InlineTextLineCountInput`.
+  `inline-measure/multiline`: `InlineTextMultilineMeasureInput`,
+  `InlineTextLineCountInput` and `InlineTextLineWidthsInput`.
 
 ## Install
 

@@ -86,17 +86,27 @@ function findFittingEnd(
   return first;
 }
 
+export interface InlineTextLineWidthsInput extends Omit<InlineTextLineCountInput, "maxLines"> {
+  /** Stops after this many lines: longer text returns only their widths. */
+  maxLines?: number;
+}
+
 /**
- * An estimate of the lines `text` takes at `width`, with the element's font,
- * `white-space` and `overflow-wrap`. Measures with canvas and causes no layout.
+ * Lays `text` out at `width` and calls `onLine` with what each line draws, in
+ * order: without the spaces that hang at its end, with the hyphen of a soft
+ * hyphen it ends at. Returns the number of lines, or `maxLines + 1` when it
+ * stops early; `onLine` is then called for the first `maxLines` lines.
  */
-export function countInlineTextLines({
-  sourceElement,
-  text,
-  width: givenWidth,
-  fontSize,
-  maxLines = Number.POSITIVE_INFINITY,
-}: InlineTextLineCountInput): number {
+function layOutInlineTextLines(
+  {
+    sourceElement,
+    text,
+    width: givenWidth,
+    fontSize,
+    maxLines = Number.POSITIVE_INFINITY,
+  }: InlineTextLineCountInput,
+  onLine?: (line: string, measure: (value: string) => number) => void,
+): number {
   // A hidden element gives 0 less its padding.
   const width = givenWidth > 0 ? givenWidth : 0;
   const computed = window.getComputedStyle(sourceElement);
@@ -106,7 +116,7 @@ export function countInlineTextLines({
   // Outside a textarea, nothing stands on the line after the last break.
   if (keepBreaks && sourceElement.localName !== "textarea" && !paragraphs.at(-1)) paragraphs.pop();
   if (!keepBreaks && COLLAPSIBLE_ONLY_RE.test(transformed)) return 0;
-  if (!wrap) return Math.min(paragraphs.length, maxLines + 1);
+  if (!wrap && !onLine) return Math.min(paragraphs.length, maxLines + 1);
 
   if (typeof document !== "undefined") watchFontLoads(document.fonts);
   const style = resolveCanvasStyleFromComputed(computed);
@@ -122,32 +132,65 @@ export function countInlineTextLines({
       keepSpaces ? paragraph : paragraph.replace(COLLAPSIBLE_RE, " "),
       keepSpaces,
     );
+    // What a line from `lineStart` draws when it ends at `position`.
+    const drawn = (lineStart: number, position: number, softHyphen: boolean) => {
+      // Spaces at the end of a line hang past its edge.
+      const line = normalized.slice(lineStart, Math.max(lineStart, trimTrailingCollapsibleSpacePosition(normalized, position)));
+      return softHyphen && position < normalized.length ? `${line}-` : line;
+    };
+    if (!wrap) {
+      onLine?.(drawn(0, normalized.length, false), measure);
+      continue;
+    }
 
     let lineStart = 0;
     let previousEnd = 0;
+    let previousSoftHyphen = false;
     for (const { position, softHyphen } of opportunities) {
-      // Spaces at the end of a line hang past its edge.
-      const contentEnd = trimTrailingCollapsibleSpacePosition(normalized, position);
-      const fits = () => {
-        const line = normalized.slice(lineStart, Math.max(lineStart, contentEnd));
-        return measure(softHyphen && position < normalized.length ? `${line}-` : line) <= width;
-      };
-      if (!fits()) {
+      if (measure(drawn(lineStart, position, softHyphen)) > width) {
         if (previousEnd > lineStart) {
+          onLine?.(drawn(lineStart, previousEnd, previousSoftHyphen), measure);
           lines += 1;
           if (lines > maxLines) return lines;
           lineStart = previousEnd;
         }
+        const contentEnd = trimTrailingCollapsibleSpacePosition(normalized, position);
         while (breakWords && lineStart < contentEnd) {
           const end = findFittingEnd(normalized, lineStart, contentEnd, width, measure);
           if (end >= contentEnd) break;
+          onLine?.(normalized.slice(lineStart, end), measure);
           lineStart = end;
           lines += 1;
           if (lines > maxLines) return lines;
         }
       }
       previousEnd = position;
+      previousSoftHyphen = softHyphen;
     }
+    onLine?.(drawn(lineStart, normalized.length, false), measure);
   }
   return lines;
+}
+
+/**
+ * An estimate of the lines `text` takes at `width`, with the element's font,
+ * `white-space` and `overflow-wrap`. Measures with canvas and causes no layout.
+ */
+export function countInlineTextLines(input: InlineTextLineCountInput): number {
+  return layOutInlineTextLines(input);
+}
+
+/**
+ * The width in pixels of each line `text` takes at `width`, as
+ * `countInlineTextLines` lays it out: what the line draws, without the spaces
+ * that hang at its end, so a blank line is 0. A word that overflow-wrap does
+ * not let break keeps its whole width, which can exceed `width`. Measures with
+ * canvas and causes no layout.
+ */
+export function measureInlineTextLineWidths(input: InlineTextLineWidthsInput): number[] {
+  const widths: number[] = [];
+  layOutInlineTextLines(input, (line, measure) => {
+    widths.push(line ? measure(line) : 0);
+  });
+  return widths;
 }

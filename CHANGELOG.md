@@ -4,6 +4,13 @@ Versions and release rules: [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ## Unreleased
 
+### Added
+
+- `measureInlineTextLineWidths` in `inline-measure/multiline`: the width in pixels of each line a
+  text takes at a given width, laid out as `countInlineTextLines` counts them, so it returns one
+  width per counted line, and `0` for a blank line. Same input as the count; `maxLines` returns the
+  first `maxLines` widths. It measures with Canvas and causes no layout.
+
 ## 0.6.1 - 2026-12-17
 
 ### Added

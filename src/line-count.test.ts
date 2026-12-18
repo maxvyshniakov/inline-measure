@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { countInlineTextLines, type InlineTextLineCountInput } from "./multiline";
+import {
+  countInlineTextLines,
+  measureInlineTextLineWidths,
+  type InlineTextLineCountInput,
+} from "./multiline";
 
 const originalGetContext = HTMLCanvasElement.prototype.getContext;
 
@@ -12,13 +16,13 @@ afterEach(() => {
 let measured = 0;
 
 /** Every character is as wide as half the font size: 10px at 20px. */
-function count(
+function setUp(
   text: string,
   width: number,
-  style: Partial<CSSStyleDeclaration> = {},
-  options: Partial<InlineTextLineCountInput> = {},
-  element = "textarea",
-) {
+  style: Partial<CSSStyleDeclaration>,
+  options: Partial<InlineTextLineCountInput>,
+  element: string,
+): InlineTextLineCountInput {
   measured = 0;
   const context = {
     font: "",
@@ -32,7 +36,27 @@ function count(
   const sourceElement = document.createElement(element);
   Object.assign(sourceElement.style, { fontSize: "20px", fontFamily: "Test", whiteSpace: "pre-wrap", ...style });
   document.body.append(sourceElement);
-  return countInlineTextLines({ sourceElement, text, width, ...options });
+  return { sourceElement, text, width, ...options };
+}
+
+function count(
+  text: string,
+  width: number,
+  style: Partial<CSSStyleDeclaration> = {},
+  options: Partial<InlineTextLineCountInput> = {},
+  element = "textarea",
+) {
+  return countInlineTextLines(setUp(text, width, style, options, element));
+}
+
+function widths(
+  text: string,
+  width: number,
+  style: Partial<CSSStyleDeclaration> = {},
+  options: Partial<InlineTextLineCountInput> = {},
+  element = "textarea",
+) {
+  return measureInlineTextLineWidths(setUp(text, width, style, options, element));
 }
 
 describe("countInlineTextLines", () => {
@@ -123,5 +147,79 @@ describe("countInlineTextLines", () => {
   it("shows a soft hyphen only where the line breaks at it", () => {
     expect(count("aaa\u00adbbb", 60)).toBe(1);
     expect(count("aaa\u00adbbb", 40)).toBe(2);
+  });
+});
+
+describe("measureInlineTextLineWidths", () => {
+  it("gives each line the width of what it draws, without the spaces that hang", () => {
+    expect(widths("aaaa bbbb", 90)).toEqual([90]);
+    expect(widths("aaaa bbbb", 89)).toEqual([40, 40]);
+    expect(widths("aaaa     bbbb", 40)).toEqual([40, 40]);
+    expect(widths("aa bb cc dd", 50)).toEqual([50, 50]);
+    expect(widths("aa bb cc d", 50)).toEqual([50, 40]);
+  });
+
+  it("gives a blank line 0 where white-space keeps it", () => {
+    expect(widths("a\n\nbb", 100)).toEqual([10, 0, 20]);
+    expect(widths("a\r\nb\n", 100)).toEqual([10, 10, 0]);
+    expect(widths("", 100)).toEqual([0]);
+    expect(widths("   ", 100)).toEqual([0]);
+    expect(widths("a\n\nb", 100, { whiteSpace: "normal" })).toEqual([30]);
+    expect(widths(" \n ", 100, { whiteSpace: "normal" })).toEqual([]);
+    expect(widths("a\n", 100, {}, {}, "div")).toEqual([10]);
+  });
+
+  it("draws a hyphen only where the line breaks at a soft hyphen", () => {
+    expect(widths("aaa\u00adbbb", 60)).toEqual([60]);
+    expect(widths("aaa\u00adbbb", 40)).toEqual([40, 30]);
+  });
+
+  it("splits a long word only where overflow-wrap allows it", () => {
+    expect(widths("aaaaaaaaaa", 40)).toEqual([100]);
+    expect(widths("aaaaaaaaaa", 40, { overflowWrap: "break-word" })).toEqual([40, 40, 20]);
+    expect(widths("b aaaaaaaaaa b", 40, { overflowWrap: "anywhere" })).toEqual([10, 40, 40, 40]);
+  });
+
+  it("does not wrap where white-space forbids it", () => {
+    expect(widths("aaaa bbbb", 40, { whiteSpace: "nowrap" })).toEqual([90]);
+    expect(widths("aaaa  bbbb ", 40, { whiteSpace: "nowrap" })).toEqual([90]);
+    expect(widths("aaaa bbbb\ncccc", 40, { whiteSpace: "pre" })).toEqual([90, 40]);
+  });
+
+  it("breaks between ideographs", () => {
+    expect(widths("漢字語", 25)).toEqual([20, 10]);
+    expect(widths("漢字語 abc", 45)).toEqual([30, 30]);
+  });
+
+  it("wraps right-to-left and mixed text in logical order", () => {
+    expect(widths("שלום עולם", 45)).toEqual([40, 40]);
+    expect(widths("abc שלום de", 80)).toEqual([80, 20]);
+  });
+
+  it("measures for another font size", () => {
+    expect(widths("aaaa bbbb", 90, {}, { fontSize: 30 })).toEqual([60, 60]);
+  });
+
+  it("stops at maxLines", () => {
+    expect(widths("a b c d e f", 10, {}, { maxLines: 2 })).toEqual([10, 10]);
+    expect(widths("a\nb\nc\nd", 10, { whiteSpace: "pre" }, { maxLines: 2 })).toEqual([10, 10]);
+    expect(widths("aaaaaaaaaa", 10, { overflowWrap: "break-word" }, { maxLines: 2 })).toEqual([10, 10]);
+    expect(widths("a", 10, {}, { maxLines: 0 })).toEqual([]);
+  });
+
+  it("gives as many widths as countInlineTextLines counts lines", () => {
+    const cases: Array<[string, number, Partial<CSSStyleDeclaration>, Partial<InlineTextLineCountInput>]> = [
+      ["aa bb cc dd", 50, {}, {}],
+      ["a\n\nb\n", 100, {}, {}],
+      ["aaa\u00adbbb ccc", 40, { overflowWrap: "anywhere" }, {}],
+      ["a".repeat(101), 40, { overflowWrap: "anywhere" }, {}],
+      ["ab cd", 0, {}, {}],
+      ["a b c d e f", 10, {}, { maxLines: 3 }],
+      ["aaaa bbbb\ncccc", 40, { whiteSpace: "pre-line" }, {}],
+    ];
+    for (const [text, width, style, options] of cases) {
+      const lines = count(text, width, style, options);
+      expect(widths(text, width, style, options)).toHaveLength(Math.min(lines, options.maxLines ?? lines));
+    }
   });
 });

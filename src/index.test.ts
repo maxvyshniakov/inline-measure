@@ -817,8 +817,10 @@ describe("inline-measure exports", () => {
       ],
       "./multiline": [
         "InlineTextLineCountInput",
+        "InlineTextLineWidthsInput",
         "InlineTextMultilineMeasureInput",
         "countInlineTextLines",
+        "measureInlineTextLineWidths",
         "measureInlineTextMultilineWidth",
       ],
       "./testing": [
