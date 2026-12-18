@@ -11,6 +11,13 @@ Versions and release rules: [docs/VERSIONING.md](docs/VERSIONING.md).
   width per counted line, and `0` for a blank line. Same input as the count; `maxLines` returns the
   first `maxLines` widths. It measures with Canvas and causes no layout.
 
+### Fixed
+
+- `countInlineTextLines` no longer puts a line wider than `width` where `overflow-wrap` breaks a
+  word and the rest of it ends at a soft hyphen: the hyphen did not fit, and the last character now
+  goes on the next line, as in Firefox (Chromium takes as many lines). Such text can count one line
+  more than before.
+
 ## 0.6.1 - 2026-12-17
 
 ### Added

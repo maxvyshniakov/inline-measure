@@ -51,6 +51,11 @@ function breaksInsideWords(computed: CSSStyleDeclaration) {
  * character. Grows from a short part, so that a long word is not measured
  * whole for each of its lines.
  */
+const isCharacterStart = (value: string, position: number) => {
+  const code = value.charCodeAt(position);
+  return !(code >= 0xdc00 && code <= 0xdfff);
+};
+
 function findFittingEnd(
   value: string,
   start: number,
@@ -58,10 +63,6 @@ function findFittingEnd(
   width: number,
   measure: (value: string) => number,
 ) {
-  const isCharacterStart = (position: number) => {
-    const code = value.charCodeAt(position);
-    return !(code >= 0xdc00 && code <= 0xdfff);
-  };
   const fits = (position: number) => measure(value.slice(start, position)) <= width;
 
   let low = start;
@@ -79,10 +80,10 @@ function findFittingEnd(
     if (fits(middle)) low = middle;
     else high = middle;
   }
-  while (low > start && !isCharacterStart(low)) low -= 1;
+  while (low > start && !isCharacterStart(value, low)) low -= 1;
   if (low > start) return low;
   let first = start + 1;
-  while (first < end && !isCharacterStart(first)) first += 1;
+  while (first < end && !isCharacterStart(value, first)) first += 1;
   return first;
 }
 
@@ -156,8 +157,15 @@ function layOutInlineTextLines(
         }
         const contentEnd = trimTrailingCollapsibleSpacePosition(normalized, position);
         while (breakWords && lineStart < contentEnd) {
-          const end = findFittingEnd(normalized, lineStart, contentEnd, width, measure);
-          if (end >= contentEnd) break;
+          let end = findFittingEnd(normalized, lineStart, contentEnd, width, measure);
+          if (end >= contentEnd) {
+            // The rest fits, but a line that ends at a soft hyphen draws a
+            // hyphen too: then its last character goes on the next line.
+            if (!softHyphen || measure(drawn(lineStart, position, softHyphen)) <= width) break;
+            end = contentEnd - 1;
+            while (end > lineStart && !isCharacterStart(normalized, end)) end -= 1;
+            if (end <= lineStart) break;
+          }
           onLine?.(normalized.slice(lineStart, end), measure);
           lineStart = end;
           lines += 1;

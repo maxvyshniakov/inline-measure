@@ -6,6 +6,7 @@
  * ```ts
  * measureInlineTextLineWidths({ sourceElement, text: "aa bb\n\ncc", width })
  * // → one width per line countInlineTextLines counts, 0 for the blank line
+ * // → each at most `width` when every glyph fits and overflow-wrap lets words break
  * ```
  *
  * A placeholder drawn from these widths has as many lines as the count says the text takes; a
@@ -13,15 +14,21 @@
  *
  * - Count: for every text, width, white-space, overflow-wrap, element and maxLines, there are as
  *   many widths as `countInlineTextLines` counts lines, and never more than maxLines.
+ * - Fit: for every text whose every glyph and hyphen fits the width, with `overflow-wrap: anywhere`
+ *   and a `white-space` that wraps, every width is between 0 and the width.
  *
  * Both functions measure in a Canvas stub whose widths come from `multiline-model.ts`: per
  * character, in quarter pixels, so sums are exact.
+ *
+ * Where `overflow-wrap` breaks a word whose rest ends at a soft hyphen, that rest must leave room
+ * for the hyphen. Firefox puts its last character on the next line; WebKit lets the hyphen hang past
+ * the edge, which the fit law rejects.
  *
  * Limits: the count law relates two results, so it does not fix either one; the unit tests in
  * `line-count.test.ts` give widths for examples, including right-to-left text. The grammar has
  * letters, ideographs and the separators in `MARKS`. Widths add up, so kerning is not covered.
  */
-import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import { differs, oracleProperty, pass, violation } from "@tanstack/oracles";
 import type { Observation } from "@tanstack/oracles";
 import fc from "fast-check";
 import { afterAll, beforeAll } from "vitest";
@@ -222,6 +229,111 @@ oracleProperty({
       history: { constructed: "unwrapped" },
       driver: measureBoth((input) => {
         input.sourceElement.style.whiteSpace = "pre-wrap";
+        return measureInlineTextLineWidths(input);
+      }),
+    },
+  ],
+});
+
+// --- Fit ----------------------------------------------------------------------------------------
+
+/** The widest glyph and hyphen `widths` can give, in pixels: a line always has room for both. */
+const ROOM = Math.ceil((64 + 4) / 4);
+
+const EXACT: LayoutHistory = {
+  paragraphs: [plain(spaced("mm"), spaced("mm"))],
+  widths: WIDTHS,
+  width: 20,
+  whiteSpace: "pre-wrap",
+  overflowWrap: "anywhere",
+  element: "textarea",
+};
+const LONG_WORD: LayoutHistory = { ...EXACT, paragraphs: [plain(spaced("mmmmmm"))] };
+const SOFT_HYPHEN: LayoutHistory = {
+  ...EXACT,
+  paragraphs: [plain({ glyphs: "mmmm", after: { mark: "softHyphen" } }, spaced("mm"))],
+  width: 20,
+};
+
+const measureFit = (widthsOf: typeof measureInlineTextLineWidths) =>
+  (history: LayoutHistory, observe: (checkpoint: string, value: unknown) => void) => {
+    observe("widths", widthsOf(inputOf(history)));
+  };
+
+oracleProperty({
+  id: "line-widths-fit",
+  owns: ["src/line-count.ts#measureInlineTextLineWidths"],
+  law: {
+    statement: "For every text whose every glyph and hyphen fits the width, with overflow-wrap: anywhere "
+      + "and a white-space that wraps, every line width is between 0 and the width.",
+    authority: AUTHORITY,
+    limits: "Says nothing of where lines break; a layout with one glyph per line passes. "
+      + "Without overflow-wrap a long word overflows, and is meant to.",
+  },
+  histories: {
+    arbitrary: fc.record({
+      paragraphs: fc.array(paragraph, { minLength: 1, maxLength: 3 }),
+      widths,
+      width: fc.integer({ min: ROOM, max: 80 }),
+      whiteSpace: fc.constantFrom<WhiteSpace>("normal", "pre-wrap", "pre-line"),
+      overflowWrap: fc.constant<LayoutHistory["overflowWrap"]>("anywhere"),
+      element: fc.constantFrom<"textarea" | "div">("textarea", "div"),
+    }),
+    states: ["line fills the width", "word broken inside", "line ends at a soft hyphen"],
+    runs: 300,
+    fixedSeeds: FIXED_SEEDS,
+    constructed: [
+      { name: "exact", enters: ["line fills the width"], build: () => EXACT },
+      { name: "long word", enters: ["word broken inside"], build: () => LONG_WORD },
+      { name: "soft hyphen", enters: ["line ends at a soft hyphen"], build: () => SOFT_HYPHEN },
+    ],
+  },
+  model: (history) => history.width,
+  reached: (history) => {
+    const states: string[] = [];
+    const glyphWidth = Math.max(history.widths.i, history.widths.m, history.widths.W, history.widths.ideograph) / 4;
+    const words = history.paragraphs.flatMap((value) => value.words);
+    if (words.some((value) => widthOf(history.widths, value.glyphs) > history.width)) states.push("word broken inside");
+    if (words.some((value) => "mark" in value.after && value.after.mark === "softHyphen")
+      && history.width < glyphWidth * 8) {
+      states.push("line ends at a soft hyphen");
+    }
+    if (words.some((value) => widthOf(history.widths, value.glyphs) === history.width)) states.push("line fills the width");
+    return states;
+  },
+  driver: measureFit(measureInlineTextLineWidths),
+  check: (history, trace) => {
+    const reported = at(trace, "widths") as number[];
+    const outside = reported.find((lineWidth) => !(lineWidth >= 0 && lineWidth <= history.width));
+    return outside === undefined
+      ? pass
+      : violation("widths", `a line is ${outside}px wide in a ${history.width}px box`, "fit", {
+        actual: outside,
+        expected: history.width,
+      });
+  },
+  calibrations: [
+    {
+      name: "a line is one pixel too wide",
+      law: "fit",
+      history: { constructed: "exact" },
+      corrupt: replaceAt("widths", (reported: number[]) => reported.map((lineWidth) => lineWidth + 1)),
+    },
+    {
+      name: "a long word is not broken",
+      law: "fit",
+      history: { constructed: "long word" },
+      driver: measureFit((input) => {
+        input.sourceElement.style.overflowWrap = "normal";
+        return measureInlineTextLineWidths(input);
+      }),
+    },
+    {
+      name: "the text is not wrapped",
+      law: "fit",
+      history: { constructed: "exact" },
+      driver: measureFit((input) => {
+        input.sourceElement.style.whiteSpace = "nowrap";
         return measureInlineTextLineWidths(input);
       }),
     },

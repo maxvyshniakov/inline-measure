@@ -148,6 +148,12 @@ describe("countInlineTextLines", () => {
     expect(count("aaa\u00adbbb", 60)).toBe(1);
     expect(count("aaa\u00adbbb", 40)).toBe(2);
   });
+
+  it("leaves room for the hyphen of a soft hyphen after breaking a word", () => {
+    // Firefox draws aaaa|aaa|a-|bbbb|b; Chromium also takes five lines.
+    expect(count("aaaaaaaa\u00adbbbbb", 45, { overflowWrap: "anywhere" })).toBe(5);
+    expect(count("aaaaaa\u00adbb", 45, { overflowWrap: "anywhere" })).toBe(2);
+  });
 });
 
 describe("measureInlineTextLineWidths", () => {
@@ -172,6 +178,7 @@ describe("measureInlineTextLineWidths", () => {
   it("draws a hyphen only where the line breaks at a soft hyphen", () => {
     expect(widths("aaa\u00adbbb", 60)).toEqual([60]);
     expect(widths("aaa\u00adbbb", 40)).toEqual([40, 30]);
+    expect(widths("aaaaaaaa\u00adbbbbb", 45, { overflowWrap: "anywhere" })).toEqual([40, 30, 20, 40, 10]);
   });
 
   it("splits a long word only where overflow-wrap allows it", () => {
