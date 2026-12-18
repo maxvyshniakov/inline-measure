@@ -4,6 +4,8 @@ Versions and release rules: [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ## Unreleased
 
+## 0.6.2 - 2026-12-18
+
 ### Added
 
 - `measureInlineTextLineWidths` in `inline-measure/multiline`: the width in pixels of each line a
