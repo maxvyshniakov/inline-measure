@@ -4,6 +4,8 @@ Versions and release rules: [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ## Unreleased
 
+## 0.6.3 - 2026-12-20
+
 ### Fixed
 
 - `countInlineTextLines` and `measureInlineTextLineWidths` no longer wrap text that fits on one line
