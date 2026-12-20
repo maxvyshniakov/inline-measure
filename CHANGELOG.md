@@ -4,6 +4,26 @@ Versions and release rules: [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ## Unreleased
 
+### Fixed
+
+- `countInlineTextLines` and `measureInlineTextLineWidths` no longer wrap text that fits on one line
+  when a soft hyphen's `"-"` is wider than the following suffix in a proportional font.
+- `countInlineTextLines` and `measureInlineTextLineWidths` trim trailing spaces and tabs on mid-word
+  `overflow-wrap` breaks when UAX #14 suppresses a break after whitespace (for example before `"!"`
+  or U+2060).
+- `countInlineTextLines` and `measureInlineTextLineWidths` with `white-space: pre-line` on
+  non-textarea elements no longer count a phantom `0px` line for trailing or whitespace-only spaces.
+- `countInlineTextLines` and `measureInlineTextLineWidths` no longer split inside multi-codepoint
+  grapheme clusters (combining marks, ZWJ emoji, flags) during `overflow-wrap` or soft-hyphen breaks.
+- `countInlineTextLines` and `measureInlineTextLineWidths` normalize negative, zero, and `NaN`
+  `maxLines` consistently across wrapped and unwrapped `white-space` modes.
+- `fontSize` overrides in `countInlineTextLines` and `measureInlineTextLineWidths` no longer produce
+  an invalid Canvas font string when `computed.fontSize` is empty (such as on detached elements) or
+  when `fontSize` is non-positive or `NaN`.
+- `countInlineTextLines` and `measureInlineTextLineWidths` treat all collapsible whitespace
+  characters (`\v`, `\f`, U+2028, U+2029) consistently with `collapseWhitespace` and skip line-break
+  scanning when `white-space` forbids wrapping.
+
 ## 0.6.2 - 2026-12-18
 
 ### Added

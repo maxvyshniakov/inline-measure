@@ -37,7 +37,9 @@ import { IDEOGRAPHS, LETTERS, MARKS, textOf, widthOf } from "./multiline-model";
 import type { Mark, Text, Widths, Word } from "./multiline-model";
 
 const FIXED_SEEDS = [7, 1729, 20261218];
-const AUTHORITY = "README, measureInlineTextLineWidths: one width per line countInlineTextLines counts";
+const COUNT_AUTHORITY = "README, measureInlineTextLineWidths: one width per line countInlineTextLines counts";
+const FIT_AUTHORITY = "README, measureInlineTextLineWidths & CHANGELOG 0.6.2: wrapped lines with "
+  + "overflow-wrap: anywhere fit within width, including soft hyphens";
 
 type WhiteSpace = "normal" | "nowrap" | "pre" | "pre-wrap" | "pre-line";
 
@@ -112,7 +114,8 @@ const widths: fc.Arbitrary<Widths> = fc.record({
   W: fc.integer({ min: 4, max: 60 }),
   ideograph: fc.integer({ min: 4, max: 64 }),
   space: fc.integer({ min: 1, max: 20 }),
-  hyphen: fc.integer({ min: 1, max: 4 }),
+  // Includes proportional fonts where "-" is wider than narrow glyphs like "i".
+  hyphen: fc.integer({ min: 1, max: 12 }),
 });
 
 const WIDTHS: Widths = { i: 4, m: 40, W: 40, ideograph: 40, space: 8, hyphen: 4 };
@@ -127,6 +130,17 @@ const replaceAt = (checkpoint: string, change: (value: never) => unknown) =>
       : observation);
 
 const keepsBreaks = (whiteSpace: WhiteSpace) => whiteSpace === "pre" || whiteSpace === "pre-wrap" || whiteSpace === "pre-line";
+const wraps = (whiteSpace: WhiteSpace) => whiteSpace !== "pre" && whiteSpace !== "nowrap";
+const isIdeographWord = (value: Word) => (IDEOGRAPHS as readonly string[]).includes(value.glyphs[0]!);
+const hasUnbreakableOverflowWord = (history: LayoutHistory) =>
+  history.paragraphs.some((p) =>
+    p.words.some((w) => !isIdeographWord(w) && widthOf(history.widths, w.glyphs) > history.width));
+const hasWrappingSoftHyphen = (history: LayoutHistory) =>
+  history.paragraphs.some((p) =>
+    p.words.slice(0, -1).some((w, index) =>
+      "mark" in w.after
+      && (w.after.mark === "softHyphen" || w.after.mark === "doubleSoftHyphen")
+      && widthOf(history.widths, w.glyphs + p.words[index + 1]!.glyphs) > history.width));
 
 // --- Count --------------------------------------------------------------------------------------
 
@@ -159,12 +173,17 @@ const measureBoth = (widthsOf: typeof measureInlineTextLineWidths) =>
 
 oracleProperty({
   id: "line-widths-count",
-  owns: ["src/line-count.ts#measureInlineTextLineWidths"],
+  owns: [
+    "src/line-count.ts#layOutInlineTextLines",
+    "src/line-count.ts#countInlineTextLines",
+    "src/line-count.ts#measureInlineTextLineWidths",
+  ],
   law: {
     statement: "For every text, width, white-space, overflow-wrap, element and maxLines, "
       + "measureInlineTextLineWidths returns as many widths as countInlineTextLines counts lines, up to maxLines.",
-    authority: AUTHORITY,
-    limits: "Relates two results, so it fixes neither; line-count.test.ts has examples of both.",
+    authority: COUNT_AUTHORITY,
+    limits: "Relates two results, so it fixes neither; line-count.test.ts has examples of both. "
+      + "Excludes white-space: break-spaces, overflow-wrap: break-word, word-break: break-all, fontSize, and kerning.",
   },
   histories: {
     arbitrary: fc.record({
@@ -200,7 +219,9 @@ oracleProperty({
       states.push("fewer maxLines than paragraphs");
     }
     if (history.whiteSpace === "nowrap" || history.whiteSpace === "pre") states.push("unwrapped");
-    if (history.overflowWrap === "anywhere") states.push("words break inside");
+    if (history.overflowWrap === "anywhere" && wraps(history.whiteSpace) && hasUnbreakableOverflowWord(history)) {
+      states.push("words break inside");
+    }
     return states;
   },
   driver: measureBoth(measureInlineTextLineWidths),
@@ -238,7 +259,7 @@ oracleProperty({
 // --- Fit ----------------------------------------------------------------------------------------
 
 /** The widest glyph and hyphen `widths` can give, in pixels: a line always has room for both. */
-const ROOM = Math.ceil((64 + 4) / 4);
+const ROOM = Math.ceil((64 + 12) / 4);
 
 const EXACT: LayoutHistory = {
   paragraphs: [plain(spaced("mm"), spaced("mm"))],
@@ -262,13 +283,17 @@ const measureFit = (widthsOf: typeof measureInlineTextLineWidths) =>
 
 oracleProperty({
   id: "line-widths-fit",
-  owns: ["src/line-count.ts#measureInlineTextLineWidths"],
+  owns: [
+    "src/line-count.ts#layOutInlineTextLines",
+    "src/line-count.ts#measureInlineTextLineWidths",
+  ],
   law: {
     statement: "For every text whose every glyph and hyphen fits the width, with overflow-wrap: anywhere "
       + "and a white-space that wraps, every line width is between 0 and the width.",
-    authority: AUTHORITY,
+    authority: FIT_AUTHORITY,
     limits: "Says nothing of where lines break; a layout with one glyph per line passes. "
-      + "Without overflow-wrap a long word overflows, and is meant to.",
+      + "Without overflow-wrap a long word overflows, and is meant to. "
+      + "Excludes white-space: break-spaces, overflow-wrap: break-word, word-break: break-all, fontSize, and kerning.",
   },
   histories: {
     arbitrary: fc.record({
@@ -285,19 +310,15 @@ oracleProperty({
     constructed: [
       { name: "exact", enters: ["line fills the width"], build: () => EXACT },
       { name: "long word", enters: ["word broken inside"], build: () => LONG_WORD },
-      { name: "soft hyphen", enters: ["line ends at a soft hyphen"], build: () => SOFT_HYPHEN },
+      { name: "soft hyphen", enters: ["word broken inside", "line ends at a soft hyphen"], build: () => SOFT_HYPHEN },
     ],
   },
   model: (history) => history.width,
   reached: (history) => {
     const states: string[] = [];
-    const glyphWidth = Math.max(history.widths.i, history.widths.m, history.widths.W, history.widths.ideograph) / 4;
     const words = history.paragraphs.flatMap((value) => value.words);
-    if (words.some((value) => widthOf(history.widths, value.glyphs) > history.width)) states.push("word broken inside");
-    if (words.some((value) => "mark" in value.after && value.after.mark === "softHyphen")
-      && history.width < glyphWidth * 8) {
-      states.push("line ends at a soft hyphen");
-    }
+    if (hasUnbreakableOverflowWord(history)) states.push("word broken inside");
+    if (hasWrappingSoftHyphen(history)) states.push("line ends at a soft hyphen");
     if (words.some((value) => widthOf(history.widths, value.glyphs) === history.width)) states.push("line fills the width");
     return states;
   },
@@ -336,6 +357,12 @@ oracleProperty({
         input.sourceElement.style.whiteSpace = "nowrap";
         return measureInlineTextLineWidths(input);
       }),
+    },
+    {
+      name: "a broken word's soft hyphen hangs past the edge",
+      law: "fit",
+      history: { constructed: "soft hyphen" },
+      corrupt: replaceAt("widths", (reported: number[]) => [reported[0]!, SOFT_HYPHEN.width + WIDTHS.hyphen / 4, ...reported.slice(2)]),
     },
   ],
 });

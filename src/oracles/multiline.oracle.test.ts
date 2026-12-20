@@ -471,3 +471,135 @@ oracleProperty({
     },
   ],
 });
+
+// --- Preserving spaces (keepSpaces: true) -------------------------------------------------------
+
+const KEEP_SPACES_TEXT: Text = {
+  leading: "  \t",
+  words: [
+    spaced("im", "   "),
+    marked("mW", "softHyphen"),
+    spaced("ii", "\t "),
+    marked("W", "doubleSoftHyphen"),
+    spaced("m"),
+  ],
+  trailing: "  ",
+};
+
+function expectedKeepSpacesSoftHyphenPositions(raw: string): number[] {
+  const positions: number[] = [];
+  let stripped = 0;
+  for (let i = 0; i < raw.length; i += 1) {
+    if (raw.charCodeAt(i) === 0xad) {
+      const normalizedPos = i - stripped;
+      if (positions[positions.length - 1] !== normalizedPos) {
+        positions.push(normalizedPos);
+      }
+      stripped += 1;
+    }
+  }
+  return positions;
+}
+
+const prepareKeepSpaces = (prepare: (value: string) => Prepared) =>
+  (history: Text, observe: (checkpoint: string, value: unknown) => void) => {
+    const raw = textOf(history);
+    const prepared = prepare(raw);
+    observe("collapsed", prepared.collapsed);
+    observe("normalized", prepared.normalized);
+    observe("softHyphenPositions", prepared.opportunities.filter((o) => o.softHyphen).map((o) => o.position));
+    observe("monotonic", prepared.opportunities.every((o, i) =>
+      o.position >= 0
+      && o.position <= prepared.normalized.length
+      && (i === 0 || o.position > prepared.opportunities[i - 1]!.position)));
+  };
+
+oracleProperty({
+  id: "prepare-keep-spaces",
+  owns: ["src/multiline-internal.ts#prepareWrapText"],
+  law: {
+    statement: "With keepSpaces=true, prepareWrapText preserves all whitespace verbatim in collapsed, "
+      + "strips only soft hyphens into normalized, and maps every soft-hyphen break opportunity to its normalized offset.",
+    authority: "README, countInlineTextLines & measureInlineTextLineWidths: white-space: pre-wrap preserves spaces while breaking at soft hyphens",
+    limits: "Uses the multiline-model grammar without line breaks inside paragraphs; UAX #14 non-soft-hyphen opportunities come from linebreak.",
+  },
+  histories: {
+    arbitrary: fc.record({
+      leading: fc.string({ unit: fc.constantFrom(" ", "\t"), minLength: 0, maxLength: 3 }),
+      words: fc.array(fc.record({
+        glyphs,
+        after: fc.oneof(
+          fc.record({ whitespace: fc.string({ unit: fc.constantFrom(" ", "\t"), minLength: 1, maxLength: 3 }) }),
+          fc.record({ mark }),
+        ),
+      }), { maxLength: 8 }),
+      trailing: fc.string({ unit: fc.constantFrom(" ", "\t"), minLength: 0, maxLength: 3 }),
+    }),
+    states: ["leading spaces", "multi-space run", "soft hyphen", "consecutive soft hyphens"],
+    runs: 200,
+    fixedSeeds: FIXED_SEEDS,
+    constructed: [{
+      name: "spaced text with soft hyphens",
+      enters: ["leading spaces", "multi-space run", "soft hyphen", "consecutive soft hyphens"],
+      build: () => KEEP_SPACES_TEXT,
+    }],
+  },
+  model: (history) => {
+    const raw = textOf(history);
+    return {
+      collapsed: raw,
+      normalized: raw.replaceAll(MARKS.softHyphen, ""),
+      softHyphenPositions: expectedKeepSpacesSoftHyphenPositions(raw),
+    };
+  },
+  reached: (history) => {
+    const states: string[] = [];
+    if (history.leading.length > 0) states.push("leading spaces");
+    if (history.words.slice(0, -1).some(({ after }) => "whitespace" in after && after.whitespace.length > 1)) {
+      states.push("multi-space run");
+    }
+    if (history.words.slice(0, -1).some(({ after }) => "mark" in after && after.mark === "softHyphen")) {
+      states.push("soft hyphen");
+    }
+    if (history.words.slice(0, -1).some(({ after }) => "mark" in after && after.mark === "doubleSoftHyphen")) {
+      states.push("consecutive soft hyphens");
+    }
+    return states;
+  },
+  driver: prepareKeepSpaces((value) => prepareWrapText(value, true)),
+  check: (_, trace, expected) =>
+    differs("collapsed", "preserved whitespace", at(trace, "collapsed"), expected.collapsed)
+    ?? differs("normalized", "stripped soft hyphens only", at(trace, "normalized"), expected.normalized)
+    ?? differs("softHyphenPositions", "soft-hyphen offsets", at(trace, "softHyphenPositions"), expected.softHyphenPositions)
+    ?? differs("monotonic", "strictly increasing offsets", at(trace, "monotonic"), true)
+    ?? pass,
+  calibrations: [
+    {
+      name: "keepSpaces is ignored and whitespace is collapsed",
+      law: "preserved whitespace",
+      history: { constructed: "spaced text with soft hyphens" },
+      driver: prepareKeepSpaces((value) => prepareWrapText(value, false)),
+    },
+    {
+      name: "soft hyphens stay in normalized",
+      law: "stripped soft hyphens only",
+      history: { constructed: "spaced text with soft hyphens" },
+      driver: prepareKeepSpaces((value) => {
+        const prepared = prepareWrapText(value, true);
+        return { ...prepared, normalized: prepared.collapsed };
+      }),
+    },
+    {
+      name: "soft-hyphen opportunity flags are dropped",
+      law: "soft-hyphen offsets",
+      history: { constructed: "spaced text with soft hyphens" },
+      driver: prepareKeepSpaces((value) => {
+        const prepared = prepareWrapText(value, true);
+        return {
+          ...prepared,
+          opportunities: prepared.opportunities.map(({ position }) => ({ position, softHyphen: false })),
+        };
+      }),
+    },
+  ],
+});

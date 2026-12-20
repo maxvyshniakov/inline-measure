@@ -13,7 +13,12 @@ export interface ComputeMultilineMinContentWidthInput {
 }
 
 const COLLAPSIBLE_WS_RE = /[\t\n\v\f\r \u2028\u2029]+/g;
+const COLLAPSIBLE_ONLY_RE = /^[\t\n\v\f\r \u2028\u2029]*$/;
 const NEEDS_COLLAPSE_RE = /^ |[\t\n\v\f\r\u2028\u2029]|  /;
+
+export function isCollapsibleWhitespaceOnly(text: string) {
+  return COLLAPSIBLE_ONLY_RE.test(text);
+}
 
 export function collapseWhitespace(text: string) {
   if (!NEEDS_COLLAPSE_RE.test(text)) return text;
@@ -83,10 +88,22 @@ export function prepareWrapText(text: string, keepSpaces = false): {
   };
 }
 
-export function trimTrailingCollapsibleSpacePosition(value: string, position: number) {
+/**
+ * Start of the trailing spaces (and optionally tabs) ending `value` before
+ * `position`: they hang past the edge of a line.
+ */
+export function trimTrailingWhiteSpacePosition(value: string, position: number, includeTabs = false) {
   let trimmedPosition = position;
-  while (trimmedPosition > 0 && value.charCodeAt(trimmedPosition - 1) === 32) trimmedPosition -= 1;
+  while (trimmedPosition > 0) {
+    const code = value.charCodeAt(trimmedPosition - 1);
+    if (code !== 32 && (!includeTabs || code !== 9)) break;
+    trimmedPosition -= 1;
+  }
   return trimmedPosition;
+}
+
+export function trimTrailingCollapsibleSpacePosition(value: string, position: number) {
+  return trimTrailingWhiteSpacePosition(value, position, false);
 }
 
 export function trimTrailingCollapsibleSpaces(value: string) {

@@ -52,7 +52,8 @@ const size = [30, 24, 18].find((fontSize) =>
 ```
 
 The count is an estimate: a line that fits by a fraction of a pixel can go
-either way, and it does not follow `word-break: break-all` and `keep-all`,
+either way, and it does not follow `word-break: keep-all`,
+`word-break: break-all` (counted as `overflow-wrap: break-word`),
 `white-space: break-spaces` (counted as `pre-wrap`), `word-spacing`,
 `text-indent` and `hyphens: auto`. Text without spaces in Thai, Lao or Khmer
 breaks only as `overflow-wrap` allows. With `fontSize`, a `letter-spacing` in

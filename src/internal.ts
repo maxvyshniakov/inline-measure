@@ -126,9 +126,18 @@ export function isCanvasFontStretchValue(value: string) {
     || value === "ultra-expanded";
 }
 
-function getCanvasFont(computed: CSSStyleDeclaration) {
+function getCanvasFont(computed: CSSStyleDeclaration, fontSize?: number) {
+  const overrideSize = typeof fontSize === "number" && Number.isFinite(fontSize) && fontSize > 0
+    ? `${fontSize}px`
+    : undefined;
   const shorthand = computed.font;
-  if (shorthand) return shorthand;
+  if (shorthand) {
+    if (!overrideSize) return shorthand;
+    const baseSize = computed.fontSize;
+    if (baseSize && shorthand.includes(baseSize)) {
+      return shorthand.replace(baseSize, overrideSize);
+    }
+  }
 
   let result = "";
   const style = computed.fontStyle;
@@ -146,16 +155,19 @@ function getCanvasFont(computed: CSSStyleDeclaration) {
   if (stretch && stretch !== "normal" && isCanvasFontStretchValue(stretch)) {
     result = result ? `${result} ${stretch}` : stretch;
   }
-  const size = computed.fontSize || "16px";
+  const size = overrideSize ?? (computed.fontSize || "16px");
   const family = computed.fontFamily || "sans-serif";
   return result ? `${result} ${size} ${family}` : `${size} ${family}`;
 }
 
-export function resolveCanvasStyleFromComputed(computed: CSSStyleDeclaration): ResolvedCanvasStyle {
+export function resolveCanvasStyleFromComputed(
+  computed: CSSStyleDeclaration,
+  fontSize?: number,
+): ResolvedCanvasStyle {
   const rawStretch = computed.fontStretch;
   const rawLetterSpacing = computed.letterSpacing;
   return {
-    font: getCanvasFont(computed),
+    font: getCanvasFont(computed, fontSize),
     kerning: computed.fontKerning || "auto",
     stretch: isCanvasFontStretchValue(rawStretch) ? rawStretch : "normal",
     caps: computed.fontVariantCaps || "normal",

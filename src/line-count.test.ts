@@ -243,3 +243,127 @@ describe("measureInlineTextLineWidths", () => {
     }
   });
 });
+
+function setUpProportional(
+  text: string,
+  width: number,
+  charWidths: Record<string, number>,
+  style: Partial<CSSStyleDeclaration> = {},
+  options: Partial<InlineTextLineCountInput> = {},
+  element = "textarea",
+): InlineTextLineCountInput {
+  const context = {
+    font: "",
+    measureText(value: string) {
+      let total = 0;
+      for (const ch of value) total += charWidths[ch] ?? 10;
+      return { width: total };
+    },
+  };
+  HTMLCanvasElement.prototype.getContext = vi.fn(() => context) as unknown as typeof originalGetContext;
+  const sourceElement = document.createElement(element);
+  Object.assign(sourceElement.style, { fontSize: "20px", fontFamily: "Test", whiteSpace: "pre-wrap", ...style });
+  document.body.append(sourceElement);
+  return { sourceElement, text, width, ...options };
+}
+
+describe("blind-review regression falsifiers (F1-F6, F9-F10)", () => {
+  it("F1: does not wrap when continuing past a soft hyphen fits in proportional fonts", () => {
+    const charWidths = { i: 4, "-": 8 };
+    expect(countInlineTextLines(setUpProportional("a bbbb\u00adi", 65, charWidths, { overflowWrap: "normal" }))).toBe(1);
+    expect(measureInlineTextLineWidths(setUpProportional("a bbbb\u00adi", 65, charWidths, { overflowWrap: "normal" }))).toEqual([64]);
+    expect(countInlineTextLines(setUpProportional("aaaa\u00adi", 45, charWidths, { overflowWrap: "anywhere" }))).toBe(1);
+    expect(measureInlineTextLineWidths(setUpProportional("aaaa\u00adi", 45, charWidths, { overflowWrap: "anywhere" }))).toEqual([44]);
+    expect(countInlineTextLines(setUpProportional("aaaaaaaa\u00adi", 45, charWidths, { overflowWrap: "anywhere" }))).toBe(2);
+    expect(measureInlineTextLineWidths(setUpProportional("aaaaaaaa\u00adi", 45, charWidths, { overflowWrap: "anywhere" }))).toEqual([40, 44]);
+  });
+
+  it("F2: trims trailing spaces/tabs on mid-word overflow-wrap breaks when UAX #14 suppresses space breaks", () => {
+    const charWidths = { "\u2060": 0 };
+    expect(measureInlineTextLineWidths(setUpProportional("aaaa   !bbbbbbbbbb", 50, charWidths, { overflowWrap: "anywhere" }))).toEqual([40, 10, 50, 50]);
+    expect(measureInlineTextLineWidths(setUpProportional("aa   \u2060bb", 40, charWidths, { overflowWrap: "anywhere" }))).toEqual([20, 20]);
+  });
+
+  it("F3: drops trailing and whitespace-only lines in pre-line on non-textarea elements", () => {
+    expect(count("a\n   ", 100, { whiteSpace: "pre-line" }, {}, "div")).toBe(1);
+    expect(widths("a\n   ", 100, { whiteSpace: "pre-line" }, {}, "div")).toEqual([10]);
+    expect(count("   ", 100, { whiteSpace: "pre-line" }, {}, "div")).toBe(0);
+    expect(widths("   ", 100, { whiteSpace: "pre-line" }, {}, "div")).toEqual([]);
+  });
+
+  it("F4: does not split grapheme clusters in overflow-wrap or soft-hyphen backup", () => {
+    const charWidths = { "\u0301": 0, "\u200d": 0 };
+    expect(countInlineTextLines(setUpProportional("e\u0301", 0, charWidths, { overflowWrap: "anywhere" }))).toBe(1);
+    expect(measureInlineTextLineWidths(setUpProportional("e\u0301", 0, charWidths, { overflowWrap: "anywhere" }))).toEqual([10]);
+    expect(countInlineTextLines(setUpProportional("aaae\u0301\u00adbbbb", 45, charWidths, { overflowWrap: "anywhere" }))).toBe(3);
+    expect(measureInlineTextLineWidths(setUpProportional("aaae\u0301\u00adbbbb", 45, charWidths, { overflowWrap: "anywhere" }))).toEqual([30, 20, 40]);
+    expect(countInlineTextLines(setUpProportional("👨‍👩‍👧‍👦", 0, charWidths, { overflowWrap: "anywhere" }))).toBe(1);
+    expect(countInlineTextLines(setUpProportional("🇺🇦", 0, charWidths, { overflowWrap: "anywhere" }))).toBe(1);
+  });
+
+  it("F5: clamps negative and NaN maxLines consistently across count and widths", () => {
+    expect(count("a\nb", 100, { whiteSpace: "pre" }, { maxLines: -5 })).toBe(1);
+    expect(widths("a\nb", 100, { whiteSpace: "pre" }, { maxLines: -5 })).toEqual([]);
+    expect(count("a\nb", 100, { whiteSpace: "pre-wrap" }, { maxLines: -5 })).toBe(1);
+    expect(widths("a\nb", 100, { whiteSpace: "pre-wrap" }, { maxLines: -5 })).toEqual([]);
+    expect(count("a\nb", 100, { whiteSpace: "pre" }, { maxLines: Number.NaN })).toBe(2);
+    expect(widths("a\nb", 100, { whiteSpace: "pre" }, { maxLines: Number.NaN })).toEqual([10, 10]);
+    expect(count("a\nb", 100, { whiteSpace: "pre-wrap" }, { maxLines: Number.NaN })).toBe(2);
+    expect(widths("a\nb", 100, { whiteSpace: "pre-wrap" }, { maxLines: Number.NaN })).toEqual([10, 10]);
+  });
+
+  it("F6: applies fontSize override cleanly when computed.fontSize is empty and ignores non-positive/NaN fontSize", () => {
+    let seenFont = "";
+    const context = {
+      set font(value: string) {
+        seenFont = value;
+      },
+      get font() {
+        return seenFont;
+      },
+      measureText(value: string) {
+        return { width: value.length * 10 };
+      },
+    };
+    HTMLCanvasElement.prototype.getContext = vi.fn(() => context) as unknown as typeof originalGetContext;
+    const sourceElement = document.createElement("textarea");
+    const spy = vi.spyOn(window, "getComputedStyle").mockReturnValue({
+      font: "",
+      fontStyle: "normal",
+      fontVariant: "normal",
+      fontWeight: "normal",
+      fontStretch: "normal",
+      fontSize: "",
+      fontFamily: "Test",
+      fontKerning: "auto",
+      fontVariantCaps: "normal",
+      letterSpacing: "normal",
+      whiteSpace: "pre-wrap",
+      overflowWrap: "normal",
+      wordBreak: "normal",
+      textTransform: "none",
+    } as CSSStyleDeclaration);
+    try {
+      countInlineTextLines({ sourceElement, text: "aaaa", width: 100, fontSize: 30 });
+      expect(seenFont).toBe("30px Test");
+      countInlineTextLines({ sourceElement, text: "aaaa", width: 100, fontSize: -10 });
+      expect(seenFont).toBe("16px Test");
+      countInlineTextLines({ sourceElement, text: "aaaa", width: 100, fontSize: Number.NaN });
+      expect(seenFont).toBe("16px Test");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("F9: treats word-break: break-all as overflow-wrap: break-word", () => {
+    expect(count("aa bbbbbbbb", 60, { whiteSpace: "normal", wordBreak: "break-all" }, {}, "div")).toBe(3);
+    expect(widths("aa bbbbbbbb", 60, { whiteSpace: "normal", wordBreak: "break-all" }, {}, "div")).toEqual([20, 60, 20]);
+  });
+
+  it("F10: treats all collapsible whitespace characters consistently with collapseWhitespace", () => {
+    expect(count("\f", 100, { whiteSpace: "normal" })).toBe(0);
+    expect(widths("\f", 100, { whiteSpace: "normal" })).toEqual([]);
+    expect(count("\u2028", 100, { whiteSpace: "nowrap" })).toBe(0);
+    expect(widths("\u2028", 100, { whiteSpace: "nowrap" })).toEqual([]);
+  });
+});
