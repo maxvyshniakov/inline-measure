@@ -230,6 +230,20 @@ window.checkFixtures = async () => {
   const actual = measureInlineTextMultilineWidth({ sourceElement: wordSpaced, text: "a\u00a0b", lines: 2, accuracy: "exact" });
   cases.push({ style: "word-spacing:4px", text: "a\u00a0b", lines: 2, actual, expected, errorPx: actual - expected, passed: actual === expected });
   wordSpaced.remove();
+  // Native text puts the spacing after every glyph, wider or narrower than the glyph itself.
+  for (const letterSpacing of ["2px", "0.7px", "-0.5px", "-2px", "-5px"]) {
+    const source = sourceFor("regular");
+    source.style.cssText += `;font-variant-numeric:tabular-nums;letter-spacing:${letterSpacing}`;
+    // -5px is wider than the comma. WebKit clamps such a space, and only a space, at 0 in a max-content width.
+    const texts = letterSpacing === "-5px" ? ["1,234.50", "9,876,543"] : ["3 450,99", "$1,234.50 (19.5%)", "7\u00d79 \u20ac"];
+    for (const text of texts) {
+      const expected = oracle(source, text, 0);
+      const actual = measureInlineTextWidth({ sourceElement: source, text, accuracy: "auto" });
+      const errorPx = actual - expected;
+      cases.push({ style: `tabular auto, letter-spacing:${letterSpacing}`, text, lines: 0, actual, expected, errorPx, passed: Math.abs(errorPx) <= 1 });
+    }
+    source.remove();
+  }
   // Interleave independent public measurers to detect leaked Canvas state.
   const spaced = sourceFor("regular");
   spaced.style.letterSpacing = "-0.08px";

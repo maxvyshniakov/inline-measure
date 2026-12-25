@@ -10,6 +10,11 @@ Versions and release rules: [docs/VERSIONING.md](docs/VERSIONING.md).
   and the rest of printable ASCII in one more once a string has a letter, instead of a pass for each
   string with a glyph it had not seen. Widths are the same.
 
+### Fixed
+
+- `auto` measurement of tabular numerals counts `letter-spacing` once. A positive spacing was added twice: `"3 450,99"` in
+  14px Arial with 2px spacing measured 84.6px instead of 70.5px. A negative spacing wider than a glyph is now right too.
+
 ## 0.6.3 - 2026-12-20
 
 ### Fixed

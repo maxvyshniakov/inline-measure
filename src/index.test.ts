@@ -314,6 +314,19 @@ describe("inline-measure", () => {
     source.remove();
   });
 
+  it("counts letter spacing once per glyph, also a negative one wider than a glyph", () => {
+    const { source, measure } = tabularSource();
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+      configurable: true,
+      get() { return Math.max(0, (this.textContent?.length ?? 0) * (7 + (Number.parseFloat(this.style.letterSpacing) || 0))); },
+    });
+    for (const [letterSpacing, width] of [["2px", 45], ["-2px", 25], ["-6px", 5], ["-9px", 0]] as const) {
+      source.style.letterSpacing = letterSpacing;
+      expect(measure("1,234")).toBe(width);
+    }
+    source.remove();
+  });
+
   it("does not lay out letters while a tabular style shows only numbers", () => {
     const append = vi.spyOn(document.body, "appendChild");
     const { source, measure } = tabularSource();
@@ -722,10 +735,10 @@ describe("inline-measure exports", () => {
     source.style.letterSpacing = "1px";
     document.body.append(source);
 
-    // 5 code points: "7", "×", "😀", " ", "9" -> 5 * 8 + 4 * 1 = 44
-    expect(measureInlineTextWidth({ accuracy: "auto", sourceElement: source, text: "7×😀 9" })).toBe(44);
+    // 5 code points: "7", "×", "😀", " ", "9" -> 5 * 8 + 5 * 1 = 45
+    expect(measureInlineTextWidth({ accuracy: "auto", sourceElement: source, text: "7×😀 9" })).toBe(45);
     // Warm hit with reordered glyphs produces the exact same width
-    expect(measureInlineTextWidth({ accuracy: "auto", sourceElement: source, text: "9 😀×7" })).toBe(44);
+    expect(measureInlineTextWidth({ accuracy: "auto", sourceElement: source, text: "9 😀×7" })).toBe(45);
     source.remove();
   });
 

@@ -172,6 +172,10 @@ function copyInlineTextMeasurementStylesFromComputed(
   }
 }
 
+function isPxLength(value: string) {
+  return value.endsWith("px");
+}
+
 // Every measuring pass makes the browser style and lay out the page again, so
 // one pass reads the glyphs the next strings of this style will need as well.
 // Letters join only once a string has one: a font may keep them in a separate
@@ -201,6 +205,9 @@ function calibrateMissingTabularGlyphs(
   const root = createInlineMeasurementRoot(ownerDocument);
   const styled = ownerDocument.createElement("span");
   copyInlineTextMeasurementStylesFromComputed(styled, computed);
+  // The caller adds a spacing in px. With it, a glyph narrower than a negative
+  // spacing would measure 0 instead of taking width from the others.
+  if (isPxLength(computed.letterSpacing)) styled.style.letterSpacing = "0px";
   const nodes: HTMLElement[] = [];
   for (let i = 0; i < glyphs.length; i += 1) {
     const node = i === 0 ? styled : styled.cloneNode(false) as HTMLElement;
@@ -284,12 +291,13 @@ function measureTabularTextWidthCalibrated(
     }
   }
 
-  const letterSpacing = parseCssPixelValueInternal(rawLetterSpacing);
-  const spacingWidth = letterSpacing > 0 && glyphCount > 1
-    ? letterSpacing * (glyphCount - 1)
+  // Native text has the spacing after every glyph, the last one too. A spacing
+  // in another unit is in the measured glyphs already.
+  const spacingWidth = isPxLength(rawLetterSpacing)
+    ? parseCssPixelValueInternal(rawLetterSpacing) * glyphCount
     : 0;
 
-  return contentWidth + spacingWidth + boxWidth;
+  return Math.max(0, contentWidth + spacingWidth) + boxWidth;
 }
 
 function measureInlineTextWidthFastFromComputed(computed: CSSStyleDeclaration, text: string) {
