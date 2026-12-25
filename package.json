@@ -33,6 +33,7 @@
     "check:changelogs": "package-kit check-changelogs",
     "check:kit": "package-kit check",
     "check:consumer": "package-kit packed-consumer",
+    "check:size": "package-kit size",
     "lint": "oxlint --config .oxlintrc.json --max-warnings=0 src scripts package-kit.config.mjs",
     "test": "vitest --config vitest.config.ts run --exclude '**/oracles/**'",
     "test:oracles": "vitest --config vitest.config.ts run --passWithNoTests=false --dir src oracle.test -t 'fixed seed|calibration|determinism'",
