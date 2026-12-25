@@ -59,6 +59,7 @@ const TABULAR_NUMERIC_RE = /\b(?:tabular-nums|tabular|tnum)\b/;
 const FIRST_PRINTABLE_CODE = 0x20;
 const LAST_NUMERIC_CODE = 0x3a;
 const LAST_PRINTABLE_CODE = 0x7e;
+const ASCII_LETTER_RE = /^[a-z]$/i;
 
 interface ExactSingleLineProbe {
   root: HTMLElement;
@@ -180,7 +181,7 @@ function collectGlyphsToCalibrate(missingGlyphs: readonly string[], ascii: Float
   let lastCode = 0;
   for (const glyph of glyphs) {
     const code = glyph.charCodeAt(0);
-    if (code < 128) lastCode = Math.max(lastCode, code <= LAST_NUMERIC_CODE ? LAST_NUMERIC_CODE : LAST_PRINTABLE_CODE);
+    if (code < 128) lastCode = Math.max(lastCode, ASCII_LETTER_RE.test(glyph) ? LAST_PRINTABLE_CODE : LAST_NUMERIC_CODE);
   }
   for (let code = FIRST_PRINTABLE_CODE; code <= lastCode; code += 1) {
     if (ascii[code]! < 0) glyphs.add(String.fromCharCode(code));

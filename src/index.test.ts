@@ -323,6 +323,10 @@ describe("inline-measure", () => {
     const measured = append.mock.calls.map(([node]) => node.textContent ?? "").join("");
     expect(measured).toContain("3");
     expect(measured).not.toMatch(/[a-z]/i);
+
+    // Signs past the digits are no letters.
+    for (const text of ["<10", "=5;", ">2?", "@[7]", "{1|~2}"]) measure(text);
+    expect(append.mock.calls.map(([node]) => node.textContent ?? "").join("")).not.toMatch(/[a-z]/i);
     source.remove();
   });
 
