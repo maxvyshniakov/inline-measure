@@ -33,6 +33,24 @@ function stubCanvasMeasurement(widthPerCharacter: number) {
   })) as unknown as typeof HTMLCanvasElement.prototype.getContext;
 }
 
+/** Each measuring root put into the page costs one forced style and layout pass. */
+function countMeasuringPasses() {
+  const append = vi.spyOn(document.body, "appendChild");
+  return () => append.mock.calls.filter(([node]) => (node as HTMLElement).style.left === "-9999px").length;
+}
+
+function tabularSource() {
+  stubCanvasMeasurement(5);
+  Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+    configurable: true,
+    get() { return (this.textContent?.length ?? 0) * 7; },
+  });
+  const source = document.createElement("span");
+  source.className = "tabular-nums";
+  document.body.append(source);
+  return { source, measure: (text: string) => measureInlineTextWidth({ sourceElement: source, text }) };
+}
+
 describe("inline-measure", () => {
   it("preserves optical sizing and word spacing on exact text nodes", () => {
     const source = document.createElement("span");
@@ -238,11 +256,9 @@ describe("inline-measure", () => {
 
   it("uses calibrated glyph widths for tabular auto measurement", () => {
     stubCanvasMeasurement(5);
-    let widthReads = 0;
     Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
       configurable: true,
       get() {
-        widthReads += 1;
         return (this.textContent?.length ?? 0) * 7;
       },
     });
@@ -258,7 +274,6 @@ describe("inline-measure", () => {
     });
 
     expect(width).toBe(21);
-    expect(widthReads).toBe(3);
     source.remove();
   });
 
@@ -284,25 +299,30 @@ describe("inline-measure", () => {
     source.remove();
   });
 
-  it("reuses tabular glyph calibration for the same style", () => {
-    stubCanvasMeasurement(5);
-    let widthReads = 0;
-    Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
-      configurable: true,
-      get() {
-        widthReads += 1;
-        return (this.textContent?.length ?? 0) * 7;
-      },
-    });
+  it("reads the glyphs of a tabular style in one layout pass for every number that follows", () => {
+    const passes = countMeasuringPasses();
+    const { source, measure } = tabularSource();
 
-    const source = document.createElement("span");
-    source.className = "tabular-nums";
-    document.body.append(source);
+    for (const text of ["12", "3 450,99", "-67.8%", "+9:05", "(1/2)"]) expect(measure(text)).toBe(text.length * 7);
+    expect(passes()).toBe(1);
 
-    measureInlineTextWidth({ accuracy: "auto", sourceElement: source, text: "B34" });
-    measureInlineTextWidth({ accuracy: "auto", sourceElement: source, text: "4B3" });
+    // The first letter brings the rest of ASCII, a glyph outside it one pass more.
+    for (const text of ["SKU-104", "BW_chr {7}", "zZ~"]) expect(measure(text)).toBe(text.length * 7);
+    expect(passes()).toBe(2);
+    for (const text of ["12 €", "€7", "3 €"]) expect(measure(text)).toBe(text.length * 7);
+    expect(passes()).toBe(3);
+    source.remove();
+  });
 
-    expect(widthReads).toBe(3);
+  it("does not lay out letters while a tabular style shows only numbers", () => {
+    const append = vi.spyOn(document.body, "appendChild");
+    const { source, measure } = tabularSource();
+
+    measure("1 204,50");
+
+    const measured = append.mock.calls.map(([node]) => node.textContent ?? "").join("");
+    expect(measured).toContain("3");
+    expect(measured).not.toMatch(/[a-z]/i);
     source.remove();
   });
 
@@ -772,11 +792,10 @@ describe("inline-measure exports", () => {
 
   it("evicts oldest tabular style signatures when the cache exceeds its bound", () => {
     stubCanvasMeasurement(5);
-    let reads = 0;
+    const passes = countMeasuringPasses();
     Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
       configurable: true,
       get() {
-        reads += 1;
         return (this.textContent?.length ?? 0) * 7;
       },
     });
@@ -788,11 +807,11 @@ describe("inline-measure exports", () => {
       source.style.fontSize = `${size}px`;
       expect(measureInlineTextWidth({ accuracy: "auto", sourceElement: source, text: "1" })).toBe(7);
     }
-    const readsBeforeFirstReuse = reads;
+    const passesBeforeFirstReuse = passes();
     // The earliest signature (10px) was evicted after >64 distinct signatures.
     source.style.fontSize = "10px";
     expect(measureInlineTextWidth({ accuracy: "auto", sourceElement: source, text: "1" })).toBe(7);
-    expect(reads).toBe(readsBeforeFirstReuse + 1);
+    expect(passes()).toBe(passesBeforeFirstReuse + 1);
     source.remove();
   });
 

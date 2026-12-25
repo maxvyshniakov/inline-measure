@@ -55,6 +55,10 @@ const INLINE_TEXT_STYLE_PROPERTIES = [
 ] as const satisfies ReadonlyArray<keyof CSSStyleDeclaration>;
 
 const TABULAR_NUMERIC_RE = /\b(?:tabular-nums|tabular|tnum)\b/;
+// Space to ":" holds the digits and the signs numbers and dates use.
+const FIRST_PRINTABLE_CODE = 0x20;
+const LAST_NUMERIC_CODE = 0x3a;
+const LAST_PRINTABLE_CODE = 0x7e;
 
 interface ExactSingleLineProbe {
   root: HTMLElement;
@@ -167,6 +171,23 @@ function copyInlineTextMeasurementStylesFromComputed(
   }
 }
 
+// Every measuring pass makes the browser style and lay out the page again, so
+// one pass reads the glyphs the next strings of this style will need as well.
+// Letters join only once a string has one: a font may keep them in a separate
+// file, and numbers alone must not make the page load it.
+function collectGlyphsToCalibrate(missingGlyphs: readonly string[], ascii: Float64Array) {
+  const glyphs = new Set(missingGlyphs);
+  let lastCode = 0;
+  for (const glyph of glyphs) {
+    const code = glyph.charCodeAt(0);
+    if (code < 128) lastCode = Math.max(lastCode, code <= LAST_NUMERIC_CODE ? LAST_NUMERIC_CODE : LAST_PRINTABLE_CODE);
+  }
+  for (let code = FIRST_PRINTABLE_CODE; code <= lastCode; code += 1) {
+    if (ascii[code]! < 0) glyphs.add(String.fromCharCode(code));
+  }
+  return [...glyphs];
+}
+
 function calibrateMissingTabularGlyphs(
   boxWidth: number,
   cache: TabularGlyphCacheEntry,
@@ -174,30 +195,23 @@ function calibrateMissingTabularGlyphs(
   sourceElement: HTMLElement,
   computed: CSSStyleDeclaration,
 ) {
-  const uniqueMissing: string[] = [];
-  const seen = new Set<string>();
-  for (let i = 0; i < missingGlyphs.length; i += 1) {
-    const glyph = missingGlyphs[i]!;
-    if (!seen.has(glyph)) {
-      seen.add(glyph);
-      uniqueMissing.push(glyph);
-    }
-  }
+  const glyphs = collectGlyphsToCalibrate(missingGlyphs, cache.ascii);
   const ownerDocument = sourceElement.ownerDocument;
   const root = createInlineMeasurementRoot(ownerDocument);
+  const styled = ownerDocument.createElement("span");
+  copyInlineTextMeasurementStylesFromComputed(styled, computed);
   const nodes: HTMLElement[] = [];
-  for (let i = 0; i < uniqueMissing.length; i += 1) {
-    const node = ownerDocument.createElement("span");
-    node.textContent = uniqueMissing[i]!;
-    copyInlineTextMeasurementStylesFromComputed(node, computed);
+  for (let i = 0; i < glyphs.length; i += 1) {
+    const node = i === 0 ? styled : styled.cloneNode(false) as HTMLElement;
+    node.textContent = glyphs[i]!;
     root.appendChild(node);
     nodes.push(node);
   }
 
   ownerDocument.body.appendChild(root);
   try {
-    for (let i = 0; i < uniqueMissing.length; i += 1) {
-      const glyph = uniqueMissing[i]!;
+    for (let i = 0; i < glyphs.length; i += 1) {
+      const glyph = glyphs[i]!;
       const width = Math.max(0, getElementMeasuredWidth(nodes[i]!) - boxWidth);
       if (glyph.length === 1) {
         const code = glyph.charCodeAt(0);

@@ -4,6 +4,12 @@ Versions and release rules: [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ## Unreleased
 
+### Changed
+
+- `auto` measurement of tabular numerals reads digits and number signs in one layout pass per style,
+  and the rest of printable ASCII in one more once a string has a letter, instead of a pass for each
+  string with a glyph it had not seen. Widths are the same.
+
 ## 0.6.3 - 2026-12-20
 
 ### Fixed
