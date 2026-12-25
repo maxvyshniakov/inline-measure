@@ -1,21 +1,21 @@
 {
   "schemaVersion": 2,
   "note": "Bundle sizes at the last release and the last size audit. Written by package-kit; only jumpNotes is edited by hand.",
-  "release": "0.6.3",
-  "releaseDate": "2026-12-20",
+  "release": "0.6.4",
+  "releaseDate": "2026-12-25",
   "externals": [],
   "consumers": {
     "main": {
-      "bytes": 8800,
-      "gzipBytes": 3304,
+      "bytes": 9059,
+      "gzipBytes": 3437,
       "moduleOverrides": {
-        "dist/index.js": 4304,
+        "dist/index.js": 4563,
         "dist/internal.js": 4271
       }
     },
     "multiline": {
       "bytes": 46630,
-      "gzipBytes": 19431
+      "gzipBytes": 19430
     }
   },
   "jumpNotes": [],
@@ -45,12 +45,12 @@
   },
   "entries": {
     ".": {
-      "bytes": 26305,
-      "gzipBytes": 5847
+      "bytes": 27577,
+      "gzipBytes": 6367
     },
     "./multiline": {
-      "bytes": 54915,
-      "gzipBytes": 12432
+      "bytes": 56187,
+      "gzipBytes": 12941
     },
     "./testing": {
       "bytes": 14142,

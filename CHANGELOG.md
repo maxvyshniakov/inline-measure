@@ -4,11 +4,15 @@ Versions and release rules: [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ## Unreleased
 
+## 0.6.4 - 2026-12-25
+
 ### Changed
 
 - `auto` measurement of tabular numerals reads digits and number signs in one layout pass per style,
   and the rest of printable ASCII in one more once a string has a letter, instead of a pass for each
   string with a glyph it had not seen. Widths are the same.
+- Bundle `main`: 9059 B, 3437 B gzip (+259 B / +2.94% vs 0.6.3; grew: dist/index.js +259 B).
+- Bundle `multiline`: 46630 B, 19430 B gzip (+0 B / +0.00% vs 0.6.3).
 
 ### Fixed
 
