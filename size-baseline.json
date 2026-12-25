@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 2,
+  "note": "Bundle sizes at the last release and the last size audit. Written by package-kit; only jumpNotes is edited by hand.",
+  "release": "0.6.3",
+  "releaseDate": "2026-12-20",
+  "externals": [],
+  "consumers": {
+    "main": {
+      "bytes": 8800,
+      "gzipBytes": 3304,
+      "moduleOverrides": {
+        "dist/index.js": 4304,
+        "dist/internal.js": 4271
+      }
+    },
+    "multiline": {
+      "bytes": 46630,
+      "gzipBytes": 19431
+    }
+  },
+  "jumpNotes": [],
+  "lastAudit": {
+    "issue": null,
+    "date": "2026-12-20",
+    "consumers": {
+      "main": 8800,
+      "multiline": 46630
+    }
+  },
+  "openAudit": null,
+  "referenceModules": {
+    "dist/index.js": 172,
+    "dist/internal.js": 4397,
+    "dist/line-count.js": 3011,
+    "dist/multiline-internal.js": 2607,
+    "dist/multiline.js": 2447,
+    "fflate/esm/browser.js": 3873,
+    "linebreak/src/classes-trie-data.js": 22477,
+    "linebreak/src/classes.js": 362,
+    "linebreak/src/linebreaker.js": 4767,
+    "linebreak/src/pair-table.js": 1135,
+    "linebreak/src/trie-properties.js": 41,
+    "unicode-trie/index.js": 1030,
+    "unicode-trie/swap.js": 203
+  },
+  "entries": {
+    ".": {
+      "bytes": 26305,
+      "gzipBytes": 5847
+    },
+    "./multiline": {
+      "bytes": 54915,
+      "gzipBytes": 12432
+    },
+    "./testing": {
+      "bytes": 14142,
+      "gzipBytes": 3377
+    }
+  }
+}

@@ -1,7 +1,20 @@
 // Release and publish configuration for @maxvyshniakov/package-kit.
 // Verification steps live in .lanefather.toml and scripts/verify.mjs.
 
+// The README's promise, "without React or design-system dependencies": linebreak and what it installs, nothing else.
+const LINEBREAK = ["linebreak", "unicode-trie", "fflate"];
+
 export default {
+  packedConsumer: { allowedDependencies: LINEBREAK },
+  // A size line in each release's changelog; no byte limit. The main entry loads no dependency.
+  size: {
+    bundles: {
+      main: { allowedPackages: [] },
+      multiline: { entry: "./multiline", allowedPackages: LINEBREAK },
+    },
+    jump: false,
+    audit: false,
+  },
   // Slots the release gate leases for verification and the browser checks.
   release: { slots: 1 },
   publish: {
