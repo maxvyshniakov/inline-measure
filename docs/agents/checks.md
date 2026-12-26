@@ -5,6 +5,9 @@
 - Oracles: `bun run test:oracles` (`src/oracles/`, fixed seeds, calibrations and determinism only, as in the gate).
   `bun run test` leaves them out. `bun run test:oracles:deep` adds random seeds and 25 times the runs; run it after
   changing `src/multiline-internal.ts`. A failure prints a `Replay:` command. Never weaken a law to clear one.
+- Oracle gaps: `slotfather run -n 1 -- bunx oracle-gaps --package . --config vitest.oracles.config.ts --source src/<file>.ts`
+  (omit `--source` for a full sweep; `0.0.11+` shares `~/.cache/oracle-gaps/store` across worktrees, reports `uncovered`,
+  and supports `oracle-gaps start` / `watch` / `stop`).
 - Types: `bun run typecheck:fast` (the build config only), `bun run typecheck` (build and tests).
 - Lint: `bun run lint`.
 - Changelog: `bun run check:changelogs`.
