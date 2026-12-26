@@ -4,7 +4,7 @@ import {
   computeMultilineMinContentWidth,
   prepareWrapText,
 } from "./multiline-internal";
-import { measureInlineTextMultilineWidth } from "./multiline";
+import { measureInlineTextLineWidths, measureInlineTextMultilineWidth } from "./multiline";
 
 const originalGetContext = HTMLCanvasElement.prototype.getContext;
 
@@ -602,6 +602,24 @@ describe("measureInlineTextMultilineWidth", () => {
       text: "aa  bb",
       lines: 1,
     })).toBe(17);
+    source.remove();
+  });
+
+  it("capitalizes non-ASCII words and contractions before multiline and line-width measurement", () => {
+    stubCanvasMeasurement((value) => {
+      let width = 0;
+      for (const ch of value) width += /[\p{Uppercase}\p{Lt}]/u.test(ch) ? 12 : 8;
+      return width;
+    });
+    const source = document.createElement("span");
+    source.style.textTransform = "capitalize";
+    source.style.whiteSpace = "normal";
+    document.body.append(source);
+
+    // "Їжак" = 12 + 3 * 8 = 36; "Світ" = 12 + 3 * 8 = 36; "Don't" = 12 + 4 * 8 = 44; "Été" = 12 + 2 * 8 = 28.
+    expect(measureInlineTextMultilineWidth({ sourceElement: source, text: "їжак світ", lines: 2 })).toBe(36);
+    expect(measureInlineTextMultilineWidth({ sourceElement: source, text: "Don't été", lines: 2 })).toBe(44);
+    expect(measureInlineTextLineWidths({ sourceElement: source, text: "Don't été", width: 50 })).toEqual([44, 28]);
     source.remove();
   });
 

@@ -10,6 +10,7 @@ import {
   measureInlineTextWidth,
   parseCssPixelValue,
 } from "./index";
+import { applyTextTransform } from "./internal";
 import { clearInlineMeasurementCacheForTests } from "./testing";
 
 const originalOffsetWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth");
@@ -108,6 +109,70 @@ describe("inline-measure", () => {
     });
 
     expect(width).toBe(48);
+    source.remove();
+  });
+
+  it("capitalizes Unicode words per CSS Text Level 3 without altering interior letter case", () => {
+    const cases: ReadonlyArray<readonly [input: string, expected: string]> = [
+      ["їжак світ", "Їжак Світ"],
+      ["«привіт» — світ!", "«Привіт» — Світ!"],
+      ["don't été", "Don't Été"],
+      ["Don't été", "Don't Été"],
+      ["Don'T éTÉ", "Don'T ÉTÉ"],
+      ["dON'T ÉTÉ", "DON'T ÉTÉ"],
+      ["l'arbre d\u2019été", "L'arbre D\u2019été"],
+      ["o'connor john's", "O'connor John's"],
+      ["iPhone mcDonald", "IPhone McDonald"],
+      ["state-of-the-art", "State-Of-The-Art"],
+      ["(hello) [world] \"quoted\" 'single'", "(Hello) [World] \"Quoted\" 'Single'"],
+      ["foo_bar _leading 123abc 123_abc 123-abc", "Foo_bar _Leading 123abc 123_abc 123-Abc"],
+      ["3.14a 3,14a 123.abc 123'abc", "3.14a 3,14a 123.Abc 123'Abc"],
+      ["e\u0301t\u00e9 \u0301abc co\u00adoperation", "E\u0301t\u00e9 \u0301Abc Co\u00adoperation"],
+      ["αβγ δεζ", "Αβγ Δεζ"],
+      ["i\u0307stanbul ısparta", "I\u0307stanbul Isparta"],
+      ["ßeta ﬁsh ǆungla", "Sseta Fish ǅungla"],
+      ["თბილისი", "თბილისი"],
+      ["\u{10428}\u{10429} \u{1042a}", "\u{10400}\u{10429} \u{10402}"],
+      ["\ud800abc", "\ud800Abc"],
+      ["日本語 abcテスト テストabc", "日本語 Abcテスト テストAbc"],
+    ];
+
+    for (const [input, expected] of cases) {
+      expect(applyTextTransform(input, "capitalize")).toBe(expected);
+    }
+
+    const originalSegmenter = Object.getOwnPropertyDescriptor(Intl, "Segmenter");
+    Object.defineProperty(Intl, "Segmenter", { configurable: true, value: undefined });
+    try {
+      for (const [input, expected] of cases) {
+        expect(applyTextTransform(input, "capitalize")).toBe(expected);
+      }
+    } finally {
+      if (originalSegmenter) Object.defineProperty(Intl, "Segmenter", originalSegmenter);
+    }
+  });
+
+  it("measures non-ASCII words and contractions accurately under text-transform: capitalize", () => {
+    HTMLCanvasElement.prototype.getContext = vi.fn(() => ({
+      font: "",
+      measureText(value: string) {
+        let width = 0;
+        for (const ch of value) {
+          width += /[\p{Uppercase}\p{Lt}]/u.test(ch) ? 12 : 8;
+        }
+        return { width };
+      },
+    })) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+
+    const source = document.createElement("span");
+    source.style.textTransform = "capitalize";
+    document.body.append(source);
+
+    // "Їжак Світ" and "Don't Été" each have 2 uppercase letters (12px) and 7 other code points (8px) = 80px.
+    for (const accuracy of ["fast", "auto"] as const) {
+      expect(measureInlineTextWidth({ accuracy, sourceElement: source, text: "їжак світ" })).toBe(80);
+      expect(measureInlineTextWidth({ accuracy, sourceElement: source, text: "Don't été" })).toBe(80);
+    }
     source.remove();
   });
 

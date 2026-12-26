@@ -4,6 +4,13 @@ Versions and release rules: [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ## Unreleased
 
+### Fixed
+
+- `text-transform: capitalize` now finds word boundaries with Unicode text segmentation (UAX #29)
+  instead of ASCII `\b`, titlecases only the first typographic letter unit of each word, and leaves
+  later characters unchanged. Non-ASCII words (`"їжак світ"` → `"Їжак Світ"`, `"été"` → `"Été"`) and
+  contractions (`"Don't"` → `"Don't"` instead of `"Don'T"`) now measure at their rendered case.
+
 ## 0.6.4 - 2026-12-25
 
 ### Changed

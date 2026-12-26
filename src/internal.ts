@@ -26,7 +26,13 @@ export interface ResolvedCanvasStyle {
 }
 
 const MAX_TABULAR_STYLE_CACHES = 64;
-const CAPITALIZE_RE = /\b\p{L}/gu;
+const FIRST_TYPOGRAPHIC_UNIT_RE = /(?!\u0345)[\p{L}\p{N}\p{Cased}]/u;
+const LOWERCASE_RE = /\p{Lowercase}/u;
+// Approximates UAX #29 word boundaries when `Intl.Segmenter` is unavailable.
+const FALLBACK_WORD_RE = /[\p{Pc}\u202f]*(?!\u0345)[\p{LC}\p{Lm}\p{N}\p{Cased}](?:[\p{M}\p{Cf}\p{Pc}\u202f]*(?!\u0345)[\p{LC}\p{Lm}\p{N}\p{Cased}]|(?<=[\p{LC}\p{Lm}\p{Cased}][\p{M}\p{Cf}]*)['\u2018\u2019\u02bc.\u00b7\u0387\u05f4\u2024\u2027\uff07][\p{M}\p{Cf}]*(?=(?!\u0345)[\p{LC}\p{Lm}\p{Cased}])|(?<=\p{N}[\p{M}\p{Cf}]*)[.,][\p{M}\p{Cf}]*(?=\p{N}))*/gu;
+
+let cachedSegmenterCtor: typeof Intl.Segmenter | undefined;
+let wordSegmenter: Intl.Segmenter | undefined;
 
 // Tabular glyph widths calibrated against the DOM, keyed by text style
 // signature. It lives here, outside the public entrypoints, so that the root
@@ -372,8 +378,74 @@ export function getHorizontalBoxWidthFromComputed(computed: CSSStyleDeclaration)
     + parseCssPixelValue(computed.borderRightWidth);
 }
 
-function toUpperCaseMatch(match: string) {
-  return match.toUpperCase();
+function getWordSegmenter(): Intl.Segmenter | null {
+  const SegmenterCtor = typeof Intl !== "undefined" ? Intl.Segmenter : undefined;
+  if (typeof SegmenterCtor !== "function") return null;
+  if (wordSegmenter === undefined || cachedSegmenterCtor !== SegmenterCtor) {
+    cachedSegmenterCtor = SegmenterCtor;
+    wordSegmenter = new SegmenterCtor("en", { granularity: "word" });
+  }
+  return wordSegmenter;
+}
+
+function toUnicodeTitleCase(unit: string) {
+  const cp = unit.codePointAt(0)!;
+  if (cp < 0x80) return unit.toUpperCase();
+  // Georgian Mkhedruli has Mtavruli uppercase (all-caps) but no titlecase shift.
+  if (cp >= 0x10d0 && cp <= 0x10ff) return unit;
+  // Latin digraphs (ǆ, ǉ, ǌ, ǳ) map to their adjacent Titlecase_Letter forms (ǅ, ǈ, ǋ, ǲ).
+  if (cp === 0x01c6 || cp === 0x01c9 || cp === 0x01cc || cp === 0x01f3) {
+    return String.fromCharCode(cp - 1);
+  }
+  // Polytonic Greek vowels with ypogegrammeni map to prosgegrammeni titlecase forms.
+  if (cp >= 0x1f80 && cp <= 0x1faf && (cp & 8) === 0) {
+    return String.fromCharCode(cp + 8);
+  }
+  if (cp === 0x1fb3 || cp === 0x1fc3 || cp === 0x1ff3) {
+    return String.fromCharCode(cp + 9);
+  }
+  const upper = unit.toUpperCase();
+  // Multi-letter ligatures (ß, և, ﬀ–ﬆ, ﬓ–ﬗ) uppercase only their leading letter in titlecase.
+  if (cp === 0x00df || cp === 0x0587 || (cp >= 0xfb00 && cp <= 0xfb17)) {
+    return upper[0]! + upper.slice(1).toLowerCase();
+  }
+  if (cp >= 0x1fb2 && cp <= 0x1ff7 && upper.endsWith("\u0399")) {
+    return `${upper.slice(0, -1)}\u0345`;
+  }
+  return upper;
+}
+
+function capitalizeWord(word: string) {
+  const match = FIRST_TYPOGRAPHIC_UNIT_RE.exec(word);
+  if (!match) return word;
+  const unit = match[0];
+  if (!LOWERCASE_RE.test(unit)) return word;
+  const next = toUnicodeTitleCase(unit);
+  return next === unit
+    ? word
+    : word.slice(0, match.index) + next + word.slice(match.index + unit.length);
+}
+
+function capitalizeText(text: string) {
+  if (!text) return text;
+  const segmenter = getWordSegmenter();
+  if (!segmenter) return text.replace(FALLBACK_WORD_RE, capitalizeWord);
+
+  let lastCopied = 0;
+  let result = "";
+  for (const { index, isWordLike, segment } of segmenter.segment(text)) {
+    if (!isWordLike) continue;
+    const match = FIRST_TYPOGRAPHIC_UNIT_RE.exec(segment);
+    if (!match) continue;
+    const unit = match[0];
+    if (!LOWERCASE_RE.test(unit)) continue;
+    const next = toUnicodeTitleCase(unit);
+    if (next === unit) continue;
+    const unitIndex = index + match.index;
+    result += text.slice(lastCopied, unitIndex) + next;
+    lastCopied = unitIndex + unit.length;
+  }
+  return lastCopied === 0 ? text : result + text.slice(lastCopied);
 }
 
 export function applyTextTransform(text: string, textTransform: string) {
@@ -383,7 +455,7 @@ export function applyTextTransform(text: string, textTransform: string) {
     case "lowercase":
       return text.toLowerCase();
     case "capitalize":
-      return text.replace(CAPITALIZE_RE, toUpperCaseMatch);
+      return capitalizeText(text);
     default:
       return text;
   }
