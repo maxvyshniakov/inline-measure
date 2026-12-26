@@ -28,8 +28,14 @@ export interface ResolvedCanvasStyle {
 const MAX_TABULAR_STYLE_CACHES = 64;
 const FIRST_TYPOGRAPHIC_UNIT_RE = /(?!\u0345)[\p{L}\p{N}\p{Cased}]/u;
 const LOWERCASE_RE = /\p{Lowercase}/u;
-// Approximates UAX #29 word boundaries when `Intl.Segmenter` is unavailable.
-const FALLBACK_WORD_RE = /[\p{Pc}\u202f]*(?!\u0345)[\p{LC}\p{Lm}\p{N}\p{Cased}](?:[\p{M}\p{Cf}\p{Pc}\u202f]*(?!\u0345)[\p{LC}\p{Lm}\p{N}\p{Cased}]|(?<=[\p{LC}\p{Lm}\p{Cased}][\p{M}\p{Cf}]*)['\u2018\u2019\u02bc.\u00b7\u0387\u05f4\u2024\u2027\uff07][\p{M}\p{Cf}]*(?=(?!\u0345)[\p{LC}\p{Lm}\p{Cased}])|(?<=\p{N}[\p{M}\p{Cf}]*)[.,][\p{M}\p{Cf}]*(?=\p{N}))*/gu;
+// Approximates UAX #29 word boundaries linearly when `Intl.Segmenter` is unavailable.
+const FALLBACK_LETTER_RE = /[\p{L}\p{Cased}]/u;
+const FALLBACK_CJK_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+const FALLBACK_NUMBER_RE = /\p{N}/u;
+const FALLBACK_EXTEND_RE = /[\p{M}\p{Cf}]/u;
+const FALLBACK_EXTEND_NUM_LET_RE = /[\p{Pc}\u202f]/u;
+const FALLBACK_MID_LETTER_RE = /['\u2018\u2019\u02bc.\u00b7\u0387\u05f4\u2024\u2027\uff07]/;
+const FALLBACK_MID_NUM_RE = /[.,;'\u2018\u2019]/;
 
 let cachedSegmenterCtor: typeof Intl.Segmenter | undefined;
 let wordSegmenter: Intl.Segmenter | undefined;
@@ -409,41 +415,161 @@ function toUnicodeTitleCase(unit: string) {
   if (cp === 0x00df || cp === 0x0587 || (cp >= 0xfb00 && cp <= 0xfb17)) {
     return upper[0]! + upper.slice(1).toLowerCase();
   }
-  if (cp >= 0x1fb2 && cp <= 0x1ff7 && upper.endsWith("\u0399")) {
+  if (cp >= 0x1fb2 && cp <= 0x1ff7 && upper.length > 1 && upper.endsWith("\u0399")) {
     return `${upper.slice(0, -1)}\u0345`;
   }
   return upper;
 }
 
-function capitalizeWord(word: string) {
-  const match = FIRST_TYPOGRAPHIC_UNIT_RE.exec(word);
-  if (!match) return word;
-  const unit = match[0];
-  if (!LOWERCASE_RE.test(unit)) return word;
-  const next = toUnicodeTitleCase(unit);
-  return next === unit
-    ? word
-    : word.slice(0, match.index) + next + word.slice(match.index + unit.length);
+function isAscii(text: string) {
+  for (let i = 0; i < text.length; i += 1) {
+    if (text.charCodeAt(i) >= 0x80) return false;
+  }
+  return true;
+}
+
+function isAsciiLetter(code: number) {
+  return (code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a);
+}
+
+function isAsciiDigit(code: number) {
+  return code >= 0x30 && code <= 0x39;
+}
+
+function capitalizeAscii(text: string) {
+  let inWord = false;
+  let lastCopied = 0;
+  let result = "";
+  const len = text.length;
+  for (let i = 0; i < len; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code >= 0x61 && code <= 0x7a) {
+      if (!inWord) {
+        result += text.slice(lastCopied, i) + String.fromCharCode(code - 32);
+        lastCopied = i + 1;
+        inWord = true;
+      }
+    } else if ((code >= 0x41 && code <= 0x5a) || (code >= 0x30 && code <= 0x39)) {
+      inWord = true;
+    } else if (code === 0x5f) {
+      // ExtendNumLet (`_`): continues a word without starting one.
+    } else if (inWord && i > 0 && i + 1 < len) {
+      const prev = text.charCodeAt(i - 1);
+      const next = text.charCodeAt(i + 1);
+      if (
+        (code === 0x27 || code === 0x2e)
+          ? (isAsciiLetter(prev) && isAsciiLetter(next)) || (isAsciiDigit(prev) && isAsciiDigit(next))
+          : (code === 0x2c || code === 0x3b) && isAsciiDigit(prev) && isAsciiDigit(next)
+      ) {
+        continue;
+      }
+      inWord = false;
+    } else {
+      inWord = false;
+    }
+  }
+  return lastCopied === 0 ? text : result + text.slice(lastCopied);
+}
+
+function isFallbackLetter(ch: string) {
+  return FALLBACK_LETTER_RE.test(ch) && !FALLBACK_CJK_RE.test(ch);
+}
+
+function nextFallbackNonExtend(text: string, from: number) {
+  for (let i = from; i < text.length;) {
+    const cp = text.codePointAt(i)!;
+    const step = cp > 0xffff ? 2 : 1;
+    const ch = text.slice(i, i + step);
+    if (!FALLBACK_EXTEND_RE.test(ch)) return ch;
+    i += step;
+  }
+  return "";
+}
+
+function capitalizeFallback(text: string) {
+  let inWord = false;
+  let lastBase = 0; // 0 = none, 1 = letter, 2 = number, 3 = extendNumLet
+  let lastCopied = 0;
+  let result = "";
+  for (let i = 0; i < text.length;) {
+    const cp = text.codePointAt(i)!;
+    const step = cp > 0xffff ? 2 : 1;
+    const ch = text.slice(i, i + step);
+    if (FALLBACK_EXTEND_RE.test(ch)) {
+      // Combining marks and format characters are transparent to word state.
+    } else if (isFallbackLetter(ch)) {
+      if (!inWord) {
+        if (LOWERCASE_RE.test(ch)) {
+          const next = toUnicodeTitleCase(ch);
+          if (next !== ch) {
+            result += text.slice(lastCopied, i) + next;
+            lastCopied = i + step;
+          }
+        }
+        inWord = true;
+      }
+      lastBase = 1;
+    } else if (FALLBACK_NUMBER_RE.test(ch)) {
+      inWord = true;
+      lastBase = 2;
+    } else if (FALLBACK_EXTEND_NUM_LET_RE.test(ch)) {
+      if (inWord) lastBase = 3;
+    } else if (inWord && lastBase === 1 && FALLBACK_MID_LETTER_RE.test(ch)) {
+      const nextCh = nextFallbackNonExtend(text, i + step);
+      if (nextCh && isFallbackLetter(nextCh)) {
+        lastBase = 0;
+      } else {
+        inWord = false;
+        lastBase = 0;
+      }
+    } else if (inWord && lastBase === 2 && FALLBACK_MID_NUM_RE.test(ch)) {
+      const nextCh = nextFallbackNonExtend(text, i + step);
+      if (nextCh && FALLBACK_NUMBER_RE.test(nextCh)) {
+        lastBase = 0;
+      } else {
+        inWord = false;
+        lastBase = 0;
+      }
+    } else {
+      inWord = false;
+      lastBase = 0;
+    }
+    i += step;
+  }
+  return lastCopied === 0 ? text : result + text.slice(lastCopied);
 }
 
 function capitalizeText(text: string) {
   if (!text) return text;
+  if (isAscii(text)) return capitalizeAscii(text);
   const segmenter = getWordSegmenter();
-  if (!segmenter) return text.replace(FALLBACK_WORD_RE, capitalizeWord);
+  if (!segmenter) return capitalizeFallback(text);
 
   let lastCopied = 0;
   let result = "";
   for (const { index, isWordLike, segment } of segmenter.segment(text)) {
     if (!isWordLike) continue;
-    const match = FIRST_TYPOGRAPHIC_UNIT_RE.exec(segment);
-    if (!match) continue;
-    const unit = match[0];
-    if (!LOWERCASE_RE.test(unit)) continue;
-    const next = toUnicodeTitleCase(unit);
-    if (next === unit) continue;
-    const unitIndex = index + match.index;
-    result += text.slice(lastCopied, unitIndex) + next;
-    lastCopied = unitIndex + unit.length;
+    let subStart = 0;
+    for (;;) {
+      const colon = segment.indexOf(":", subStart);
+      const sub = colon === -1
+        ? (subStart === 0 ? segment : segment.slice(subStart))
+        : segment.slice(subStart, colon);
+      const match = FIRST_TYPOGRAPHIC_UNIT_RE.exec(sub);
+      if (match) {
+        const unit = match[0];
+        if (LOWERCASE_RE.test(unit)) {
+          const next = toUnicodeTitleCase(unit);
+          if (next !== unit) {
+            const unitIndex = index + subStart + match.index;
+            result += text.slice(lastCopied, unitIndex) + next;
+            lastCopied = unitIndex + unit.length;
+          }
+        }
+      }
+      if (colon === -1) break;
+      subStart = colon + 1;
+    }
   }
   return lastCopied === 0 ? text : result + text.slice(lastCopied);
 }

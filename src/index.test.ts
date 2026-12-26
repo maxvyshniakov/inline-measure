@@ -135,6 +135,14 @@ describe("inline-measure", () => {
       ["\u{10428}\u{10429} \u{1042a}", "\u{10400}\u{10429} \u{10402}"],
       ["\ud800abc", "\ud800Abc"],
       ["日本語 abcテスト テストabc", "日本語 Abcテスト テストAbc"],
+      ["\u1fbeabc", "\u0399abc"],
+      ["\u1fb2 \u1fb4 \u1fb7", "\u1fba\u0345 \u0386\u0345 \u0391\u0342\u0345"],
+      ["\u0587\u0561 \ufb13\u0561", "\u0535\u0582\u0561 \u0544\u0576\u0561"],
+      ["foo:bar", "Foo:Bar"],
+      ["a:b", "A:B"],
+      ["їжак:світ", "Їжак:Світ"],
+      ["a\u05d0b a\u0627b 123\u0627abc", "A\u05d0b A\u0627b 123\u0627abc"],
+      ["", ""],
     ];
 
     for (const [input, expected] of cases) {
@@ -147,9 +155,35 @@ describe("inline-measure", () => {
       for (const [input, expected] of cases) {
         expect(applyTextTransform(input, "capitalize")).toBe(expected);
       }
+      const underscores = `${"_".repeat(5000)} `;
+      const unicodeUnderscores = `${"_".repeat(5000)} ї`;
+      expect(applyTextTransform(underscores, "capitalize")).toBe(underscores);
+      expect(applyTextTransform(unicodeUnderscores, "capitalize")).toBe(`${"_".repeat(5000)} Ї`);
     } finally {
       if (originalSegmenter) Object.defineProperty(Intl, "Segmenter", originalSegmenter);
+      else Reflect.deleteProperty(Intl, "Segmenter");
     }
+  });
+
+  it("handles pure ASCII capitalization without invoking Intl.Segmenter and keeps src/internal.ts free of lookbehinds", () => {
+    const internalSource = fs.readFileSync(path.resolve(import.meta.dirname, "internal.ts"), "utf8");
+    expect(internalSource).not.toMatch(/\(\?<[=!]/);
+
+    const segmentSpy = vi.spyOn(Intl.Segmenter.prototype, "segment");
+    const asciiCases: ReadonlyArray<readonly [input: string, expected: string]> = [
+      ["", ""],
+      ["   ", "   "],
+      ["Asset", "Asset"],
+      ["Hello World", "Hello World"],
+      ["don't state-of-the-art", "Don't State-Of-The-Art"],
+      ["foo:bar a:b a.b a_.b", "Foo:Bar A:B A.b A_.B"],
+      ["3.14a 3,14a 3;14a 3'14a 123.abc 123'abc", "3.14a 3,14a 3;14a 3'14a 123.Abc 123'Abc"],
+      ["foo_bar _leading 123abc 123_abc 123-abc", "Foo_bar _Leading 123abc 123_abc 123-Abc"],
+    ];
+    for (const [input, expected] of asciiCases) {
+      expect(applyTextTransform(input, "capitalize")).toBe(expected);
+    }
+    expect(segmentSpy).not.toHaveBeenCalled();
   });
 
   it("measures non-ASCII words and contractions accurately under text-transform: capitalize", () => {
