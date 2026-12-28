@@ -1,33 +1,19 @@
 import "./tmpdir.mjs";
 import { createServer } from "vite";
-import { chromium, firefox, webkit } from "playwright";
-import { readFile, writeFile, mkdir, mkdtemp, symlink, rm } from "node:fs/promises";
+import { readFile, writeFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
+import { ENGINES, launchEngine, option, snapshotSource } from "./harness.mjs";
 
-const args = process.argv.slice(2);
-function option(name, fallback) {
-  const index = args.indexOf(name);
-  return index < 0 ? fallback : args[index + 1];
-}
-const engines = option("--browser", "chromium,firefox,webkit").split(",");
-if (engines.some(engine => !["chromium", "firefox", "webkit"].includes(engine))) throw new Error("Unknown browser");
+const engines = option("--browser", ENGINES.join(",")).split(",");
+if (engines.some(engine => !ENGINES.includes(engine))) throw new Error("Unknown browser");
 const fontPath = resolve(option("--font", "node_modules/@fontsource/inter/files/inter-latin-400-normal.woff2"));
 const output = resolve(option("--output", "artifacts/perf/inline-boxes.json"));
 const font = await readFile(fontPath);
 const ref = option("--ref");
-let scratch;
-if (ref) {
-  scratch = await mkdtemp(resolve(tmpdir(), "inline-box-source-"));
-  const files = execFileSync("git", ["ls-tree", "-r", "--name-only", ref, "src"], { encoding: "utf8" }).trim().split("\n");
-  for (const file of files) {
-    await mkdir(dirname(resolve(scratch, file)), { recursive: true });
-    await writeFile(resolve(scratch, file), execFileSync("git", ["show", `${ref}:${file}`]));
-  }
-  await symlink(resolve("node_modules"), resolve(scratch, "node_modules"));
-}
+const scratch = ref ? await snapshotSource(ref, "inline-box-source-") : undefined;
 const viteCache = await mkdtemp(resolve(tmpdir(), "inline-box-vite-"));
 const server = await createServer({ configFile: false, cacheDir: viteCache,
   server: { host: "127.0.0.1", port: 0, fs: { allow: [process.cwd(), ...(scratch ? [scratch] : [])] } },
@@ -43,9 +29,7 @@ const reports = [];
 try {
   await server.listen();
   for (const engine of engines) {
-    const browser = await ({ chromium, firefox, webkit }[engine]).launch({ headless: true,
-      ...(engine === "firefox" && !args.includes("--bundled-firefox") ? { channel: "moz-firefox" } : {}),
-    });
+    const browser = await launchEngine(engine);
     try {
       const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
       await page.goto(`${server.resolvedUrls.local[0]}scripts/perf/index.html`);
@@ -175,10 +159,12 @@ try {
   await mkdir(dirname(output), { recursive: true });
   const sourceHash = createHash("sha256");
   for (const file of ["src/index.ts", "src/internal.ts", "src/multiline.ts"]) sourceHash.update(await readFile(resolve(scratch ?? ".", file)));
+  const harnessHash = createHash("sha256");
+  for (const file of ["scripts/perf/inline-box-check.mjs", "scripts/perf/harness.mjs"]) harnessHash.update(await readFile(file));
   await writeFile(output, `${JSON.stringify({ schemaVersion: 1,
     revision: execFileSync("git", ["rev-parse", ref ?? "HEAD"], { encoding: "utf8" }).trim(),
     sourceSha256: sourceHash.digest("hex"),
-    harnessSha256: createHash("sha256").update(await readFile("scripts/perf/inline-box-check.mjs")).digest("hex"),
+    harnessSha256: harnessHash.digest("hex"),
     fontPath, fontSha256: createHash("sha256").update(font).digest("hex"), reports }, null, 2)}\n`);
 } finally {
   await server.close();

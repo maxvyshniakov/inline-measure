@@ -204,15 +204,22 @@ describe("measureInlineTextMultilineWidth", () => {
     return lines;
   }
 
+  /** Native 10px lines of `charWidth` characters; `maxContentWidth` when the probe does not wrap. */
+  function stubNativeWrapping(maxContentWidth: number, charWidth: number) {
+    return vi.spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.style.whiteSpace !== "normal" || this.style.width === "max-content") {
+          return { width: maxContentWidth } as DOMRect;
+        }
+        const width = Number.parseFloat(this.style.width) || 1_000_000;
+        return { height: countGreedyLines(this.textContent ?? "", width, charWidth) * 10, width } as DOMRect;
+      });
+  }
+
   it("narrows an exact estimate when native wrapping fits at an earlier break", () => {
     stubCanvasMeasurement((value) => value.length * 2);
     const source = createSource();
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect")
-      .mockImplementation(function (this: HTMLElement) {
-        if (this.style.whiteSpace !== "normal" || this.style.width === "max-content") return { width: 16 } as DOMRect;
-        const width = Number.parseFloat(this.style.width) || 1_000_000;
-        return { height: countGreedyLines(this.textContent ?? "", width, 1) * 10, width } as DOMRect;
-      });
+    stubNativeWrapping(16, 1);
     expect(measureInlineTextMultilineWidth({
       accuracy: "exact", sourceElement: source, text: "aa bb cc", lines: 2,
     })).toBe(5);
@@ -332,7 +339,6 @@ describe("measureInlineTextMultilineWidth", () => {
     source.remove();
   });
 
-
   it("adds letter spacing exactly once in the fast path when canvas does not support it", () => {
     stubCanvasMeasurement((value) => value.length);
     const source = document.createElement("span");
@@ -401,15 +407,7 @@ describe("measureInlineTextMultilineWidth", () => {
   it("keeps the canvas answer when the exact DOM wrap probe agrees", () => {
     stubCanvasMeasurement((value) => Array.from(value).length);
     const source = createSource();
-    const readRect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect")
-      .mockImplementation(function (this: HTMLElement) {
-        if (this.style.whiteSpace !== "normal" || this.style.width === "max-content") {
-          return { width: 8 } as DOMRect;
-        }
-        const width = Number.parseFloat(this.style.width) || 1_000_000;
-        const lines = countGreedyLines(this.textContent ?? "", width, 1);
-        return { height: lines * 10, width } as DOMRect;
-      });
+    const readRect = stubNativeWrapping(8, 1);
     const readOffsetWidth = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get")
       .mockReturnValue(8);
 
@@ -429,15 +427,7 @@ describe("measureInlineTextMultilineWidth", () => {
   it("widens to the narrowest exact DOM-feasible integer width", () => {
     stubCanvasMeasurement((value) => Array.from(value).length);
     const source = createSource();
-    const readRect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect")
-      .mockImplementation(function (this: HTMLElement) {
-        if (this.style.whiteSpace !== "normal" || this.style.width === "max-content") {
-          return { width: 16 } as DOMRect;
-        }
-        const width = Number.parseFloat(this.style.width) || 1_000_000;
-        const lines = countGreedyLines(this.textContent ?? "", width, 2);
-        return { height: lines * 10, width } as DOMRect;
-      });
+    const readRect = stubNativeWrapping(16, 2);
 
     expect(measureInlineTextMultilineWidth({
       accuracy: "exact",
@@ -454,15 +444,7 @@ describe("measureInlineTextMultilineWidth", () => {
   it("widens when an unbreakable token overflows the exact DOM probe", () => {
     stubCanvasMeasurement((value) => Array.from(value).length);
     const source = createSource();
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect")
-      .mockImplementation(function (this: HTMLElement) {
-        if (this.style.whiteSpace !== "normal" || this.style.width === "max-content") {
-          return { width: 12 } as DOMRect;
-        }
-        const width = Number.parseFloat(this.style.width) || 1_000_000;
-        const lines = countGreedyLines(this.textContent ?? "", width, 2);
-        return { height: lines * 10, width } as DOMRect;
-      });
+    stubNativeWrapping(12, 2);
     vi.spyOn(HTMLElement.prototype, "scrollWidth", "get")
       .mockImplementation(function (this: HTMLElement) {
         if (this.style.whiteSpace !== "normal") return 12;

@@ -1,15 +1,13 @@
 import "./tmpdir.mjs";
 import { createServer } from "vite";
-import { chromium, firefox, webkit } from "playwright";
 import { readFile, writeFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { tmpdir } from "node:os";
+import { ENGINES, launchEngine, option } from "./harness.mjs";
 
-const args = process.argv.slice(2);
-const requested = args[args.indexOf("--browser") + 1];
-const engines = args.includes("--browser") ? [requested] : ["chromium", "firefox", "webkit"];
-const outputIndex = args.indexOf("--output");
-const output = resolve(outputIndex < 0 ? "artifacts/perf/font-loading.json" : args[outputIndex + 1]);
+const requested = option("--browser");
+const engines = requested ? [requested] : ENGINES;
+const output = resolve(option("--output", "artifacts/perf/font-loading.json"));
 const font = await readFile("node_modules/@fontsource/inter/files/inter-latin-400-normal.woff2");
 const viteCache = await mkdtemp(resolve(tmpdir(), "inline-font-vite-"));
 const server = await createServer({ configFile: false, cacheDir: viteCache, server: { host: "127.0.0.1", port: 0 },
@@ -27,9 +25,7 @@ try {
   await server.listen();
   for (const engine of engines) {
     console.log(`Checking delayed font in ${engine}`);
-    const browser = await ({ chromium, firefox, webkit }[engine]).launch({ headless: true,
-      ...(engine === "firefox" && !args.includes("--bundled-firefox") ? { channel: "moz-firefox" } : {}),
-    });
+    const browser = await launchEngine(engine);
     try {
       const page = await browser.newPage();
       await page.goto(`${server.resolvedUrls.local[0]}scripts/perf/index.html`);

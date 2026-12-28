@@ -27,6 +27,25 @@ function interquartileRange(samples) {
   return sorted[Math.floor(sorted.length * 0.75)] - sorted[Math.floor(sorted.length * 0.25)];
 }
 
+// A changed width passes only when it is closer to the same DOM oracle.
+function correctnessErrors(scenario, previous) {
+  const errors = [];
+  const widths = scenario.correctness.widths;
+  const previousWidths = previous.correctness.widths;
+  if (widths.length !== previousWidths.length || widths.some((width, index) => {
+    if (Math.abs(width - previousWidths[index]) <= 0.001) return false;
+    const expected = scenario.correctness.expectedWidths?.[index];
+    return expected === undefined || Math.abs(width - expected) >= Math.abs(previousWidths[index] - expected);
+  })) {
+    errors.push(`Changed output: ${scenario.id}`);
+  }
+  if (scenario.correctness.maxErrorPx > previous.correctness.maxErrorPx + 0.001
+    || scenario.correctness.underflows > previous.correctness.underflows) {
+    errors.push(`DOM accuracy regression: ${scenario.id}`);
+  }
+  return errors;
+}
+
 // Compare only an identical workload, browser and machine. Timing noise is
 // reported, never converted into an arbitrary hard percentage gate.
 export function compareReports(current, baseline) {
@@ -45,19 +64,7 @@ export function compareReports(current, baseline) {
       errors.push(`Missing baseline scenario: ${scenario.id}`);
       return { id: scenario.id };
     }
-    const widths = scenario.correctness.widths;
-    const previousWidths = previous.correctness.widths;
-    if (widths.length !== previousWidths.length || widths.some((width, index) => {
-      if (Math.abs(width - previousWidths[index]) <= 0.001) return false;
-      const expected = scenario.correctness.expectedWidths?.[index];
-      return expected === undefined || Math.abs(width - expected) >= Math.abs(previousWidths[index] - expected);
-    })) {
-      errors.push(`Changed output: ${scenario.id}`);
-    }
-    if (scenario.correctness.maxErrorPx > previous.correctness.maxErrorPx + 0.001
-      || scenario.correctness.underflows > previous.correctness.underflows) {
-      errors.push(`DOM accuracy regression: ${scenario.id}`);
-    }
+    errors.push(...correctnessErrors(scenario, previous));
     const spread = (report) => Math.max(...report.samplesMs) - Math.min(...report.samplesMs);
     const baselineIntervalMs = medianInterval(previous.samplesMs);
     const currentIntervalMs = medianInterval(scenario.samplesMs);
@@ -118,19 +125,7 @@ export function compareRatios(current, baseline, options = {}) {
       errors.push(`Missing baseline scenario: ${scenario.id}`);
       return { id: scenario.id };
     }
-    const widths = scenario.correctness.widths;
-    const previousWidths = previous.correctness.widths;
-    if (widths.length !== previousWidths.length || widths.some((width, index) => {
-      if (Math.abs(width - previousWidths[index]) <= 0.001) return false;
-      const expected = scenario.correctness.expectedWidths?.[index];
-      return expected === undefined || Math.abs(width - expected) >= Math.abs(previousWidths[index] - expected);
-    })) {
-      errors.push(`Changed output: ${scenario.id}`);
-    }
-    if (scenario.correctness.maxErrorPx > previous.correctness.maxErrorPx + 0.001
-      || scenario.correctness.underflows > previous.correctness.underflows) {
-      errors.push(`DOM accuracy regression: ${scenario.id}`);
-    }
+    errors.push(...correctnessErrors(scenario, previous));
     const medianRatio = scenario.medianMs / previous.medianMs;
     if (Number.isFinite(medianRatio) && medianRatio > 0) {
       logSum += Math.log(medianRatio);

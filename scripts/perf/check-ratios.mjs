@@ -21,22 +21,15 @@ if (!Number.isFinite(maxRatio) || maxRatio <= 0 || !Number.isFinite(maxGeoMeanRa
 }
 
 const pairs = [];
+const positional = [];
 for (let i = 0; i < args.length; i += 1) {
   if (args[i] === "--pair" && args[i + 1]) {
     const [beforePath, afterPath] = args[i + 1].split(":");
     if (!beforePath || !afterPath) throw new Error("Use --pair before.json:after.json");
     pairs.push([beforePath, afterPath]);
-    i += 1;
   }
-}
-const positional = [];
-for (let i = 0; i < args.length; i += 1) {
-  if (args[i] === "--max-ratio" || args[i] === "--max-geomean" || args[i] === "--pair") {
-    i += 1;
-    continue;
-  }
-  if (args[i].startsWith("--")) continue;
-  positional.push(args[i]);
+  if (args[i] === "--max-ratio" || args[i] === "--max-geomean" || args[i] === "--pair") i += 1;
+  else if (!args[i].startsWith("--")) positional.push(args[i]);
 }
 if (positional.length === 2) pairs.push([positional[0], positional[1]]);
 else if (positional.length > 0) throw new Error("Usage: perf:check-ratios [before.json after.json] [--pair before:after ...] [--max-ratio 1.1] [--max-geomean 1.05] [--strict]");
@@ -56,11 +49,7 @@ for (const [beforePath, afterPath] of targetPairs) {
     if (row.beforeMs === undefined) continue;
     console.log(`| ${row.id} | ${row.beforeMs.toFixed(3)} | ${row.afterMs.toFixed(3)} | ${row.medianRatio.toFixed(3)}x | ${row.changePercent.toFixed(1)}% | ${row.ratioRegression ? "regression" : "pass"} |`);
   }
-  const allErrors = [...result.errors];
-  if (strict) {
-    const strictResult = compareReports(current, baseline);
-    allErrors.push(...strictResult.errors);
-  }
+  const allErrors = [...result.errors, ...(strict ? compareReports(current, baseline).errors : [])];
   if (allErrors.length) {
     console.error(allErrors.join("\n"));
     failed = true;

@@ -1,26 +1,22 @@
 import "./tmpdir.mjs";
 import { createServer } from "vite";
-import { chromium, firefox, webkit } from "playwright";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { readFile, writeFile, mkdir, mkdtemp, symlink, rm } from "node:fs/promises";
+import { readFile, writeFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { hostname, cpus, platform, release, arch, tmpdir } from "node:os";
 import { resolve, dirname } from "node:path";
 import { createHash } from "node:crypto";
+import { ENGINES, launchEngine, option, snapshotSource } from "./harness.mjs";
 import { summarize, compareReports, SCHEMA_VERSION } from "./report.mjs";
 
 const args = process.argv.slice(2);
-function option(name, fallback) {
-  const index = args.indexOf(name);
-  return index < 0 ? fallback : args[index + 1];
-}
 const name = option("--browser", "chromium");
 const output = resolve(option("--output", `artifacts/perf/${name}.json`));
 const samples = Number(option("--samples", "7"));
 const iterations = Number(option("--iterations", "50"));
 const scenarioPattern = option("--scenario", ".*");
 const scenarioFilter = new RegExp(scenarioPattern);
-if (!["chromium", "firefox", "webkit"].includes(name) || !Number.isInteger(samples) || samples < 3 || !Number.isInteger(iterations) || iterations < 1) {
+if (!ENGINES.includes(name) || !Number.isInteger(samples) || samples < 3 || !Number.isInteger(iterations) || iterations < 1) {
   throw new Error("Use --browser chromium|firefox|webkit and --samples >= 3");
 }
 const ref = option("--ref");
@@ -28,13 +24,7 @@ const sourceDirectory = option("--source-dir");
 if (ref && sourceDirectory) throw new Error("Use --ref or --source-dir, not both");
 let scratch = sourceDirectory ? resolve(sourceDirectory) : undefined;
 if (ref) {
-  scratch = await mkdtemp(resolve(tmpdir(), "inline-measure-baseline-"));
-  const files = execFileSync("git", ["ls-tree", "-r", "--name-only", ref, "src"], { encoding: "utf8" }).trim().split("\n");
-  for (const file of files) {
-    await mkdir(dirname(resolve(scratch, file)), { recursive: true });
-    await writeFile(resolve(scratch, file), execFileSync("git", ["show", `${ref}:${file}`]));
-  }
-  await symlink(resolve("node_modules"), resolve(scratch, "node_modules"));
+  scratch = await snapshotSource(ref, "inline-measure-baseline-");
   // Historical refs before linebreak 2.0.0 use a default import; shim both
   // default and named exports against the installed linebreak package.
   await writeFile(
@@ -57,10 +47,7 @@ const server = await createServer({ configFile: false, cacheDir: viteCache,
 let browser;
 try {
   await server.listen();
-  browser = await ({ chromium, firefox, webkit }[name]).launch({
-    headless: true,
-    ...(name === "firefox" && !args.includes("--bundled-firefox") ? { channel: "moz-firefox" } : {}),
-  });
+  browser = await launchEngine(name);
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
   await page.goto(`${server.resolvedUrls.local[0]}scripts/perf/index.html`);
   await page.waitForFunction(() => typeof window.runScenario === "function");

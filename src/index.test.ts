@@ -16,16 +16,44 @@ import { clearInlineMeasurementCacheForTests } from "./testing";
 const originalOffsetWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth");
 const originalGetContext = HTMLCanvasElement.prototype.getContext;
 
+function restoreProperty(owner: object, key: string, original: PropertyDescriptor | undefined) {
+  if (original) Object.defineProperty(owner, key, original);
+  else Reflect.deleteProperty(owner, key);
+}
+
 afterEach(() => {
-  if (originalOffsetWidth) {
-    Object.defineProperty(HTMLElement.prototype, "offsetWidth", originalOffsetWidth);
-  } else {
-    Reflect.deleteProperty(HTMLElement.prototype, "offsetWidth");
-  }
+  restoreProperty(HTMLElement.prototype, "offsetWidth", originalOffsetWidth);
   HTMLCanvasElement.prototype.getContext = originalGetContext;
   clearInlineMeasurementCacheForTests();
   vi.restoreAllMocks();
 });
+
+function stubOffsetWidth(widthPerCharacter: number) {
+  Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+    configurable: true,
+    get() { return (this.textContent?.length ?? 0) * widthPerCharacter; },
+  });
+}
+
+function stubCanvasContext(context: object) {
+  HTMLCanvasElement.prototype.getContext = vi.fn(() => context) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+}
+
+/** 10px a character, plus the context's letter spacing between characters. */
+function stubLetterSpacingCanvas() {
+  const context = {
+    font: "",
+    fontKerning: "normal",
+    fontStretch: "normal",
+    fontVariantCaps: "normal",
+    letterSpacing: "0px",
+    measureText(value: string) {
+      const letterSpacing = Number.parseFloat(this.letterSpacing) || 0;
+      return { width: value.length * 10 + letterSpacing * Math.max(0, Array.from(value).length - 1) };
+    },
+  };
+  stubCanvasContext(context);
+}
 
 function stubCanvasMeasurement(widthPerCharacter: number) {
   HTMLCanvasElement.prototype.getContext = vi.fn(() => ({
@@ -42,10 +70,7 @@ function countMeasuringPasses() {
 
 function tabularSource() {
   stubCanvasMeasurement(5);
-  Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
-    configurable: true,
-    get() { return (this.textContent?.length ?? 0) * 7; },
-  });
+  stubOffsetWidth(7);
   const source = document.createElement("span");
   source.className = "tabular-nums";
   document.body.append(source);
@@ -79,7 +104,7 @@ describe("inline-measure", () => {
       get: () => values[property],
       set: (value: string) => { writes.push(property); values[property] = value; },
     });
-    HTMLCanvasElement.prototype.getContext = vi.fn(() => context) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+    stubCanvasContext(context);
     const styled = createCanvasTextMeasurer({
       font: "16px Inter", fontKerning: "none", fontStretch: "normal",
       fontVariantCaps: "small-caps", letterSpacing: "1px",
@@ -160,8 +185,7 @@ describe("inline-measure", () => {
       expect(applyTextTransform(underscores, "capitalize")).toBe(underscores);
       expect(applyTextTransform(unicodeUnderscores, "capitalize")).toBe(`${"_".repeat(5000)} Ї`);
     } finally {
-      if (originalSegmenter) Object.defineProperty(Intl, "Segmenter", originalSegmenter);
-      else Reflect.deleteProperty(Intl, "Segmenter");
+      restoreProperty(Intl, "Segmenter", originalSegmenter);
     }
   });
 
@@ -211,22 +235,7 @@ describe("inline-measure", () => {
   });
 
   it("applies letter spacing exactly once when the canvas context supports it", () => {
-    const context = {
-      font: "",
-      fontKerning: "normal",
-      fontStretch: "normal",
-      fontVariantCaps: "normal",
-      letterSpacing: "0px",
-      measureText(value: string) {
-        const letterSpacing = Number.parseFloat(this.letterSpacing) || 0;
-        return {
-          width: value.length * 10 + letterSpacing * Math.max(0, Array.from(value).length - 1),
-        };
-      },
-    };
-    HTMLCanvasElement.prototype.getContext = vi.fn(
-      () => context,
-    ) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+    stubLetterSpacingCanvas();
     const source = document.createElement("span");
     source.style.letterSpacing = "2px";
     document.body.append(source);
@@ -242,10 +251,7 @@ describe("inline-measure", () => {
   });
 
   it("falls back to manual letter spacing when the canvas context does not support it", () => {
-    HTMLCanvasElement.prototype.getContext = vi.fn(() => ({
-      font: "",
-      measureText: (value: string) => ({ width: value.length * 10 }),
-    })) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+    stubCanvasMeasurement(10);
     const measureText = createCanvasTextMeasurer({
       font: "16px Inter",
       fontKerning: "normal",
@@ -258,22 +264,7 @@ describe("inline-measure", () => {
   });
 
   it("resets canvas text properties between styled and normal measurements", () => {
-    const context = {
-      font: "",
-      fontKerning: "normal",
-      fontStretch: "normal",
-      fontVariantCaps: "normal",
-      letterSpacing: "0px",
-      measureText(value: string) {
-        const letterSpacing = Number.parseFloat(this.letterSpacing) || 0;
-        return {
-          width: value.length * 10 + letterSpacing * Math.max(0, Array.from(value).length - 1),
-        };
-      },
-    };
-    HTMLCanvasElement.prototype.getContext = vi.fn(
-      () => context,
-    ) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+    stubLetterSpacingCanvas();
     const createMeasureText = (letterSpacing: string) => createCanvasTextMeasurer({
       font: "16px Inter",
       fontKerning: "normal",
@@ -303,12 +294,7 @@ describe("inline-measure", () => {
   });
 
   it("uses the exact DOM path when requested", () => {
-    Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
-      configurable: true,
-      get() {
-        return (this.textContent?.length ?? 0) * 11;
-      },
-    });
+    stubOffsetWidth(11);
 
     const source = document.createElement("span");
     document.body.append(source);
@@ -355,12 +341,7 @@ describe("inline-measure", () => {
 
   it("uses calibrated glyph widths for tabular auto measurement", () => {
     stubCanvasMeasurement(5);
-    Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
-      configurable: true,
-      get() {
-        return (this.textContent?.length ?? 0) * 7;
-      },
-    });
+    stubOffsetWidth(7);
 
     const source = document.createElement("span");
     source.className = "tabular-nums";
@@ -467,8 +448,7 @@ describe("inline-measure", () => {
       expect(measureInlineTextWidth({ sourceElement: source, text: "12" })).toBe(18);
     } finally {
       source.remove();
-      if (originalFonts) Object.defineProperty(document, "fonts", originalFonts);
-      else Reflect.deleteProperty(document, "fonts");
+      restoreProperty(document, "fonts", originalFonts);
     }
   });
 
@@ -500,11 +480,7 @@ describe("inline-measure", () => {
       expect(measureInlineTextWidth({ accuracy: "auto", sourceElement: source, text: "12" })).toBe(18);
     } finally {
       source.remove();
-      if (originalFonts) {
-        Object.defineProperty(document, "fonts", originalFonts);
-      } else {
-        Reflect.deleteProperty(document, "fonts");
-      }
+      restoreProperty(document, "fonts", originalFonts);
     }
   });
 
@@ -523,9 +499,7 @@ describe("inline-measure", () => {
       get: () => stretch,
       set: (value: string) => { fontStretchSetter(value); stretch = value; },
     });
-    HTMLCanvasElement.prototype.getContext = vi.fn(
-      () => context,
-    ) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+    stubCanvasContext(context);
 
     const measureText = createCanvasTextMeasurer({
       font: "16px Inter",
@@ -550,9 +524,7 @@ describe("inline-measure", () => {
       letterSpacing: "normal",
       measureText: (value: string) => ({ width: value.length * 8 }),
     };
-    HTMLCanvasElement.prototype.getContext = vi.fn(
-      () => context,
-    ) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+    stubCanvasContext(context);
 
     const measureText = createCanvasTextMeasurer({
       font: "",
@@ -579,7 +551,7 @@ describe("inline-measure", () => {
       set font(value: string) { if (!value.includes("tabular-nums")) font = value; },
       measureText: (value: string) => ({ width: value.length * Number(font.match(/(\d+)px/)?.[1]) }),
     };
-    HTMLCanvasElement.prototype.getContext = vi.fn(() => context) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+    stubCanvasContext(context);
     const measure = createCanvasTextMeasurer({
       font: "", fontFamily: "Inter", fontSize: "14px", fontStyle: "normal",
       fontVariant: "tabular-nums", fontWeight: "400", fontStretch: "normal",
@@ -614,8 +586,7 @@ describe("inline-measure", () => {
       await ready;
       expect(measure("AB")).toBe(18);
     } finally {
-      if (originalFonts) Object.defineProperty(document, "fonts", originalFonts);
-      else Reflect.deleteProperty(document, "fonts");
+      restoreProperty(document, "fonts", originalFonts);
     }
   });
 
@@ -634,7 +605,7 @@ describe("inline-measure", () => {
       set fontVariantCaps(value: string) { values.fontVariantCaps = value; },
       measureText: (value: string) => ({ width: value.length * (values.fontVariantCaps === "small-caps" ? 9 : 8) * (values.fontStretch === "condensed" ? 0.8 : 1) }),
     };
-    HTMLCanvasElement.prototype.getContext = vi.fn(() => context) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+    stubCanvasContext(context);
     const small = createCanvasTextMeasurer("small-caps condensed 20px Georgia");
     const normal = createCanvasTextMeasurer({ font: "small-caps condensed 20px Georgia", fontVariantCaps: "normal", fontStretch: "normal" } as CSSStyleDeclaration);
     expect(small("ab")).toBe(14.4);
@@ -778,12 +749,7 @@ describe("inline-measure exports", () => {
 
   it("calibrates tabular numerals set by computed style, not only by class, in auto accuracy", () => {
     stubCanvasMeasurement(5);
-    Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
-      configurable: true,
-      get() {
-        return (this.textContent?.length ?? 0) * 7;
-      },
-    });
+    stubOffsetWidth(7);
     const source = document.createElement("span");
     source.style.fontVariantNumeric = "tabular-nums";
     document.body.append(source);
@@ -805,12 +771,7 @@ describe("inline-measure exports", () => {
 
   it("reads computed style only once during cold tabular glyph calibration", () => {
     stubCanvasMeasurement(5);
-    Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
-      configurable: true,
-      get() {
-        return (this.textContent?.length ?? 0) * 7;
-      },
-    });
+    stubOffsetWidth(7);
     const source = document.createElement("span");
     source.style.fontVariantNumeric = "tabular-nums";
     document.body.append(source);
@@ -909,12 +870,7 @@ describe("inline-measure exports", () => {
   it("evicts oldest tabular style signatures when the cache exceeds its bound", () => {
     stubCanvasMeasurement(5);
     const passes = countMeasuringPasses();
-    Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
-      configurable: true,
-      get() {
-        return (this.textContent?.length ?? 0) * 7;
-      },
-    });
+    stubOffsetWidth(7);
     const source = document.createElement("span");
     source.style.fontVariantNumeric = "tabular-nums";
     document.body.append(source);

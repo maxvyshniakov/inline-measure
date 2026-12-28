@@ -79,7 +79,6 @@ function createMultilineWrapProbe(
   for (let i = 0; i < WRAP_TEXT_STYLE_PROPERTIES.length; i += 1) {
     style[WRAP_TEXT_STYLE_PROPERTIES[i] as never] = styleValues[i] as never;
   }
-  style.textTransform = "none";
   return probe;
 }
 
@@ -137,10 +136,6 @@ function acquireMultilineWrapProbes(
         baselineStyle[property as never] = value as never;
         candidateStyle[property as never] = value as never;
       }
-    }
-    if (fontChanged) {
-      baselineStyle.textTransform = "none";
-      candidateStyle.textTransform = "none";
     }
   }
   probes.busy = true;

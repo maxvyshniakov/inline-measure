@@ -126,7 +126,7 @@ export function watchFontLoads(fonts: FontFaceSet | undefined) {
   });
 }
 
-export function isCanvasFontStretchValue(value: string) {
+function isCanvasFontStretchValue(value: string) {
   return value === "ultra-condensed"
     || value === "extra-condensed"
     || value === "condensed"
@@ -516,20 +516,12 @@ function capitalizeFallback(text: string) {
       if (inWord) lastBase = 3;
     } else if (inWord && lastBase === 1 && FALLBACK_MID_LETTER_RE.test(ch)) {
       const nextCh = nextFallbackNonExtend(text, i + step);
-      if (nextCh && isFallbackLetter(nextCh)) {
-        lastBase = 0;
-      } else {
-        inWord = false;
-        lastBase = 0;
-      }
+      inWord = nextCh !== "" && isFallbackLetter(nextCh);
+      lastBase = 0;
     } else if (inWord && lastBase === 2 && FALLBACK_MID_NUM_RE.test(ch)) {
       const nextCh = nextFallbackNonExtend(text, i + step);
-      if (nextCh && FALLBACK_NUMBER_RE.test(nextCh)) {
-        lastBase = 0;
-      } else {
-        inWord = false;
-        lastBase = 0;
-      }
+      inWord = nextCh !== "" && FALLBACK_NUMBER_RE.test(nextCh);
+      lastBase = 0;
     } else {
       inWord = false;
       lastBase = 0;

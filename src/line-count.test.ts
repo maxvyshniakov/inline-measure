@@ -15,6 +15,21 @@ afterEach(() => {
 /** Characters the last count measured. */
 let measured = 0;
 
+function mountSource(
+  context: object,
+  text: string,
+  width: number,
+  style: Partial<CSSStyleDeclaration>,
+  options: Partial<InlineTextLineCountInput>,
+  element: string,
+): InlineTextLineCountInput {
+  HTMLCanvasElement.prototype.getContext = vi.fn(() => context) as unknown as typeof originalGetContext;
+  const sourceElement = document.createElement(element);
+  Object.assign(sourceElement.style, { fontSize: "20px", fontFamily: "Test", whiteSpace: "pre-wrap", ...style });
+  document.body.append(sourceElement);
+  return { sourceElement, text, width, ...options };
+}
+
 /** Every character is as wide as half the font size: 10px at 20px. */
 function setUp(
   text: string,
@@ -32,11 +47,7 @@ function setUp(
       return { width: (value.length * size) / 2 };
     },
   };
-  HTMLCanvasElement.prototype.getContext = vi.fn(() => context) as unknown as typeof originalGetContext;
-  const sourceElement = document.createElement(element);
-  Object.assign(sourceElement.style, { fontSize: "20px", fontFamily: "Test", whiteSpace: "pre-wrap", ...style });
-  document.body.append(sourceElement);
-  return { sourceElement, text, width, ...options };
+  return mountSource(context, text, width, style, options, element);
 }
 
 function count(
@@ -248,9 +259,7 @@ function setUpProportional(
   text: string,
   width: number,
   charWidths: Record<string, number>,
-  style: Partial<CSSStyleDeclaration> = {},
-  options: Partial<InlineTextLineCountInput> = {},
-  element = "textarea",
+  style: Partial<CSSStyleDeclaration>,
 ): InlineTextLineCountInput {
   const context = {
     font: "",
@@ -260,11 +269,7 @@ function setUpProportional(
       return { width: total };
     },
   };
-  HTMLCanvasElement.prototype.getContext = vi.fn(() => context) as unknown as typeof originalGetContext;
-  const sourceElement = document.createElement(element);
-  Object.assign(sourceElement.style, { fontSize: "20px", fontFamily: "Test", whiteSpace: "pre-wrap", ...style });
-  document.body.append(sourceElement);
-  return { sourceElement, text, width, ...options };
+  return mountSource(context, text, width, style, {}, "textarea");
 }
 
 describe("blind-review regression falsifiers (F1-F6, F9-F10)", () => {

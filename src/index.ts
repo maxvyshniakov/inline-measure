@@ -4,11 +4,13 @@ import {
   getOrCreateTabularGlyphCache,
   measureCanvasTextFromComputed,
   measureCanvasTextWithShorthand,
-  parseCssPixelValue as parseCssPixelValueInternal,
+  parseCssPixelValue,
   type TabularGlyphCacheEntry,
   watchFontLoads,
   watchPendingFontFaces,
 } from "./internal.js";
+
+export { parseCssPixelValue };
 
 export type InlineMeasureAccuracy = "auto" | "fast" | "exact";
 
@@ -71,10 +73,6 @@ interface ExactSingleLineProbe {
 // Retain only one detached probe per document, never measured widths.
 // Reattaching it still lets the browser resolve loaded fonts and native layout.
 const exactSingleLineProbes = /* @__PURE__ */ new WeakMap<Document, ExactSingleLineProbe>();
-
-export function parseCssPixelValue(value: string) {
-  return parseCssPixelValueInternal(value);
-}
 
 export function getHorizontalBoxWidth(element: HTMLElement) {
   const computed = window.getComputedStyle(element);
@@ -152,7 +150,8 @@ function getTabularGlyphCache(
   );
 }
 
-function copyInlineTextMeasurementStylesFromComputed(
+/** Returns the copied values, in the order of INLINE_TEXT_STYLE_PROPERTIES. */
+function copyInlineTextMeasurementStyles(
   target: HTMLElement,
   computed: CSSStyleDeclaration,
 ) {
@@ -166,10 +165,14 @@ function copyInlineTextMeasurementStylesFromComputed(
   style.boxSizing = "border-box";
   style.whiteSpace = "pre";
 
+  const styleValues: string[] = [];
   for (let i = 0; i < INLINE_TEXT_STYLE_PROPERTIES.length; i += 1) {
     const property = INLINE_TEXT_STYLE_PROPERTIES[i]!;
-    style[property as never] = computed[property] as never;
+    const value = computed[property] as string;
+    styleValues.push(value);
+    style[property as never] = value as never;
   }
+  return styleValues;
 }
 
 function isPxLength(value: string) {
@@ -204,7 +207,7 @@ function calibrateMissingTabularGlyphs(
   const ownerDocument = sourceElement.ownerDocument;
   const root = createInlineMeasurementRoot(ownerDocument);
   const styled = ownerDocument.createElement("span");
-  copyInlineTextMeasurementStylesFromComputed(styled, computed);
+  copyInlineTextMeasurementStyles(styled, computed);
   // The caller adds a spacing in px. With it, a glyph narrower than a negative
   // spacing would measure 0 instead of taking width from the others.
   if (isPxLength(computed.letterSpacing)) styled.style.letterSpacing = "0px";
@@ -294,7 +297,7 @@ function measureTabularTextWidthCalibrated(
   // Native text has the spacing after every glyph, the last one too. A spacing
   // in another unit is in the measured glyphs already.
   const spacingWidth = isPxLength(rawLetterSpacing)
-    ? parseCssPixelValueInternal(rawLetterSpacing) * glyphCount
+    ? parseCssPixelValue(rawLetterSpacing) * glyphCount
     : 0;
 
   return Math.max(0, contentWidth + spacingWidth) + boxWidth;
@@ -304,13 +307,6 @@ function measureInlineTextWidthFastFromComputed(computed: CSSStyleDeclaration, t
   const measuredText = applyTextTransform(text, computed.textTransform);
   return measureCanvasTextFromComputed(computed, measuredText)
     + getHorizontalBoxWidthFromComputed(computed);
-}
-
-function measureInlineTextWidthFast({
-  sourceElement,
-  text,
-}: InlineTextMeasureInput) {
-  return measureInlineTextWidthFastFromComputed(window.getComputedStyle(sourceElement), text);
 }
 
 function measureInlineTextWidthAuto(input: InlineTextMeasureInput) {
@@ -323,20 +319,13 @@ function measureInlineTextWidthAuto(input: InlineTextMeasureInput) {
   return measureInlineTextWidthFastFromComputed(computed, input.text);
 }
 
-function copyInlineTextMeasurementStyles(
-  target: HTMLElement,
-  sourceElement: HTMLElement,
-) {
-  copyInlineTextMeasurementStylesFromComputed(target, window.getComputedStyle(sourceElement));
-}
-
 export function createInlineTextMeasurementNode({
   sourceElement,
   text,
 }: InlineTextMeasureInput) {
   const measurementNode = sourceElement.ownerDocument.createElement("span");
   measurementNode.textContent = text;
-  copyInlineTextMeasurementStyles(measurementNode, sourceElement);
+  copyInlineTextMeasurementStyles(measurementNode, window.getComputedStyle(sourceElement));
   return measurementNode;
 }
 
@@ -351,20 +340,7 @@ function acquireExactSingleLineProbe(
     const root = createInlineMeasurementRoot(ownerDocument);
     const node = ownerDocument.createElement("span");
     node.textContent = text;
-    const style = node.style;
-    style.width = "max-content";
-    style.minWidth = "0";
-    style.maxWidth = "none";
-    style.display = "inline-block";
-    style.boxSizing = "border-box";
-    style.whiteSpace = "pre";
-    const styleValues: string[] = [];
-    for (let i = 0; i < INLINE_TEXT_STYLE_PROPERTIES.length; i += 1) {
-      const property = INLINE_TEXT_STYLE_PROPERTIES[i]!;
-      const value = computed[property] as string;
-      styleValues.push(value);
-      style[property as never] = value as never;
-    }
+    const styleValues = copyInlineTextMeasurementStyles(node, computed);
     root.appendChild(node);
     const fresh: ExactSingleLineProbe = { root, node, styleValues, busy: false };
     if (!probe) exactSingleLineProbes.set(ownerDocument, fresh);
@@ -407,7 +383,9 @@ function measureInlineTextWidthExact(input: InlineTextMeasureInput) {
 
 export function measureInlineTextWidth(input: InlineTextMeasureInput) {
   if (input.accuracy === "exact") return measureInlineTextWidthExact(input);
-  if (input.accuracy === "fast") return measureInlineTextWidthFast(input);
+  if (input.accuracy === "fast") {
+    return measureInlineTextWidthFastFromComputed(window.getComputedStyle(input.sourceElement), input.text);
+  }
   return measureInlineTextWidthAuto(input);
 }
 
