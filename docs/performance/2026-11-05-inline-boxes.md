@@ -84,14 +84,10 @@ candidate timings as the final implementation's timings.
 
 ## Evidence and checks
 
-Raw native evidence: [before boxes](inline-boxes-2026-11-05/boxes-before.json),
-[after boxes](inline-boxes-2026-11-05/boxes-after.json),
-[before overlapping fonts](inline-boxes-2026-11-05/fonts-before.json),
-[after overlapping fonts](inline-boxes-2026-11-05/fonts-after.json).
-Rejected prototype: [A1](inline-boxes-2026-11-05/prototype-A1.json),
-[B1](inline-boxes-2026-11-05/prototype-B1.json),
-[A2](inline-boxes-2026-11-05/prototype-A2.json),
-[B2](inline-boxes-2026-11-05/prototype-B2.json).
+The raw before/after box and font reports and the rejected prototype's A/B/B/A
+captures are in Git history only (`inline-boxes-2026-11-05/`); the
+[README](README.md) has the command. `verify:boxes` and `verify:fonts` repeat
+the native checks.
 
 Inline Measure 67 unit/report tests, types, lint, changelog, build and packed
 consumer pass. Native box 19 and general 79 fixtures pass in all three engines;

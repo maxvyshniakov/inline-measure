@@ -93,28 +93,23 @@ Canvas measurement and tabular calibration after the font loads.
 It also holds an unrelated font request open while the required face loads,
 asserting fresh raw widths while the global font status remains `loading`.
 
-The retained before/canvas/final captures separate unchanged-output Canvas
-optimization from accuracy changes that can add DOM layout work. All source
-snapshots use the same harness files. Do not edit `scripts/perf/browser.mjs` or
+Comparison pairs must use the same harness files. Do not edit `scripts/perf/browser.mjs` or
 its HTML while capturing a comparison pair: Vite HMR would alter the workload.
 
-`before-canvas-*.json` and `canvas-*.json` retain the original 48-case isolated
-experiment (harness version 1). Its WebKit single-line soft-hyphen oracle
-accidentally enabled `text-wrap: wrap` after `white-space: pre`; those four
-discrepancies were oracle errors, not package defects. Harness version 2 fixes
-that and adds repeated/mixed workloads. Its `before-final-*` and `after-final-*`
-reports are the final comparison pair; version 1 is not a compatible baseline
-for version 2. Full final timings use Chromium; Firefox/WebKit use the six
-representative scenarios and all engines run the complete native oracle.
+Harness version 1 is not a compatible baseline for version 2. Its WebKit
+single-line soft-hyphen oracle accidentally enabled `text-wrap: wrap` after
+`white-space: pre`, so its four discrepancies were oracle errors, not package
+defects. Version 2 fixes that and adds repeated/mixed workloads.
 
-`after-before-nearby-*` retain the accuracy-correct implementation before the
-second neighboring integer proof was added. That bounded proof avoids a full
-downward search when the Canvas estimate is only 1px too wide. A separate
-three-node batching experiment (`neighbor-prototype-webkit.json`) showed no
-supported gain and was rejected. The two-node nearby bracket
-(`nearby-prototype-webkit.json`) kept every answer and reduced native reads;
-the final implementation adopts it. These experiments retain their original
-source hashes and raw samples.
+The [2026-11-05 report](2026-11-05.md) and the
+[inline-box report](2026-11-05-inline-boxes.md) keep the results of the raw
+captures made for them. The raw JSON was removed from the tree, because no
+script or test reads it, and stays in Git history:
+
+```sh
+git ls-tree -r --name-only 3a1c0e0 docs/performance
+git show 3a1c0e0:docs/performance/after-final-chromium.json
+```
 
 The subsequent [WebKit exact-multiline repair](2026-11-06-webkit-exact.md)
 retains that complete native proof while reusing a detached pair of probes.
