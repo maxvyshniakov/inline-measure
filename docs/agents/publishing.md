@@ -51,7 +51,10 @@
 - `npm view inline-measure version` names the new version; `git ls-remote --tags origin v<version>` shows the tag.
 - Downstream workflow requests only warn on failure (the workflow token cannot reach other repositories) and never roll
   back or fail publication or tagging; each target's daily schedule is the fallback, or retry both with
-  `bunx package-kit notify`.
+  `bunx package-kit notify` (never republish an existing version). Immediate notification needs a publishing token with
+  Actions write permission on both downstream repositories; no additional cross-repository secret is stored.
+- Failed downstream checks show in that repository's workflow logs. They leave `main`, `dev` and npmjs.org untouched for
+  Inline Truncate, and `main` and the live catalog untouched for Data Grid.
 
 ## Report
 - The pushed SHA per branch; for `main`, the Library checks run link and result; for a release, the published version
