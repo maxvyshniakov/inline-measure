@@ -4,6 +4,11 @@ Versions and release rules: [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ## Unreleased
 
+### Changed
+
+- Supported browsers are now written down in the README: the Chrome, Edge and Firefox versions that were current
+  12 months ago, and newer; Safari 18 and newer on macOS and iOS. No code changes.
+
 ### Fixed
 
 - `text-transform: capitalize` now finds word boundaries with Unicode text segmentation (UAX #29)

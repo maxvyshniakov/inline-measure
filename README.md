@@ -155,6 +155,10 @@ dependency and its imports with `inline-measure`.
 
 Inline Measure needs no React, CSS or Tailwind setup.
 
+Supported browsers: the Chrome, Edge and Firefox versions that were current 12
+months ago, and newer, and Safari 18 and newer on macOS and iOS (on 28 December
+2026: Chrome and Edge 143+, Firefox 146+, Safari 18+).
+
 ## Development
 
 ```sh
