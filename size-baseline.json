@@ -1,21 +1,21 @@
 {
   "schemaVersion": 2,
   "note": "Bundle sizes at the last release and the last size audit. Written by package-kit; only jumpNotes is edited by hand.",
-  "release": "0.6.4",
-  "releaseDate": "2026-12-25",
+  "release": "0.6.5",
+  "releaseDate": "2026-12-29",
   "externals": [],
   "consumers": {
     "main": {
-      "bytes": 9059,
-      "gzipBytes": 3437,
+      "bytes": 11331,
+      "gzipBytes": 4417,
       "moduleOverrides": {
-        "dist/index.js": 4563,
-        "dist/internal.js": 4271
+        "dist/index.js": 4327,
+        "dist/internal.js": 6779
       }
     },
     "multiline": {
-      "bytes": 46630,
-      "gzipBytes": 19430
+      "bytes": 49086,
+      "gzipBytes": 20476
     }
   },
   "jumpNotes": [],
@@ -30,10 +30,10 @@
   "openAudit": null,
   "referenceModules": {
     "dist/index.js": 172,
-    "dist/internal.js": 4397,
+    "dist/internal.js": 6926,
     "dist/line-count.js": 3011,
     "dist/multiline-internal.js": 2607,
-    "dist/multiline.js": 2447,
+    "dist/multiline.js": 2374,
     "fflate/esm/browser.js": 3873,
     "linebreak/src/classes-trie-data.js": 22477,
     "linebreak/src/classes.js": 362,
@@ -45,16 +45,16 @@
   },
   "entries": {
     ".": {
-      "bytes": 27577,
-      "gzipBytes": 6367
+      "bytes": 34430,
+      "gzipBytes": 8220
     },
     "./multiline": {
-      "bytes": 56187,
-      "gzipBytes": 12941
+      "bytes": 62868,
+      "gzipBytes": 14752
     },
     "./testing": {
-      "bytes": 14142,
-      "gzipBytes": 3377
+      "bytes": 21626,
+      "gzipBytes": 5280
     }
   }
 }

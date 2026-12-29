@@ -4,10 +4,14 @@ Versions and release rules: [docs/VERSIONING.md](docs/VERSIONING.md).
 
 ## Unreleased
 
+## 0.6.5 - 2026-12-29
+
 ### Changed
 
 - Supported browsers are now written down in the README: the Chrome, Edge and Firefox versions that were current
   12 months ago, and newer; Safari 18 and newer on macOS and iOS. No code changes.
+- Bundle `main`: 11331 B, 4417 B gzip (+2272 B / +25.08% vs 0.6.4; grew: dist/internal.js +2508 B).
+- Bundle `multiline`: 49086 B, 20476 B gzip (+2456 B / +5.27% vs 0.6.4; grew: dist/internal.js +2529 B).
 
 ### Fixed
 
