@@ -9,7 +9,12 @@
   (omit `--source` for a full sweep; `0.0.11+` shares `~/.cache/oracle-gaps/store` across worktrees, reports `uncovered`,
   and supports `oracle-gaps start` / `watch` / `stop`).
 - Types: `bun run typecheck:fast` (the build config only), `bun run typecheck` (build and tests).
-- Lint: `bun run lint`.
+- Lint: `bun run lint`. It includes the `@interfere/landmines` rules for tests that lie or flake, as errors;
+  `scripts/lint-config.test.mjs` plants a violation of each. Fix the finding, never suppress it. Off:
+  - `no-test-doubles` outside `scripts/` and `src/oracles/`, and in `line-widths.oracle.test.ts`: happy-dom has no Canvas or
+    layout, so those tests replace them (27 findings).
+  - `no-self-container-query`, `no-stale-render-assertion`, `no-styling-class-assertion`, `no-clipboard-read-text` and
+    `strict-msw`: no Tailwind, hooks, `*.browser.test.*` files or MSW here.
 - Changelog: `bun run check:changelogs`.
 - Test hygiene: `bun run check:hygiene` after changing a test or a browser check (`scripts/perf/*.mjs`). The rules are
   `testHygiene` in `package-kit.config.mjs`; `test-hygiene-baseline.json` is empty, so any finding fails. Fix the finding
@@ -18,6 +23,9 @@
 ## Full gate
 - `bun run verify` (`scripts/verify.mjs`, leased via `scripts/run-leased.mjs 1`): changelog, `package-kit check`, build,
   bundle size, packed consumer, lint, test hygiene, tests, oracles and types. Declarative local/pre-push steps live in `.lanefather.toml` (`lanefather verify`).
+- The two step lists must match: `scripts/verify.test.mjs` fails when a step or its command is in one only. What
+  `verify --release` adds to a step is listed there as `RELEASE_ARGUMENTS`; the browser steps run only under `--browser`.
+  When a step starts reading another file, add that file to its `inputs`.
 - The pre-push hook runs `lanefather verify`; run it by hand only to reproduce a hook failure.
 - Dependencies: the packed-consumer check lists every package an install may bring (`packedConsumer.allowedDependencies` in
   `package-kit.config.mjs`), transitive ones included. A new one is the owner's decision; never extend the list to clear a failure.

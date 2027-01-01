@@ -1,5 +1,29 @@
 {
   "plugins": ["typescript", "unicorn", "oxc"],
   "categories": { "correctness": "error" },
+  "jsPlugins": [{ "name": "landmines", "specifier": "@interfere/landmines" }],
+  "rules": {
+    "landmines/no-cold-import-in-test": "error",
+    "landmines/no-cold-start-in-test": "error",
+    "landmines/no-conditional-expect": "error",
+    "landmines/no-elapsed-time-bound": "error",
+    "landmines/no-fixed-sleep": "error",
+    "landmines/no-flake-masking": "error",
+    "landmines/no-imported-mutation": "error",
+    "landmines/no-parameter-branch": "error",
+    "landmines/no-project-max-workers": "error",
+    "landmines/no-shared-signal": "error",
+    "landmines/no-silent-catch": "error",
+    "landmines/no-unsignaled-poll": "error"
+  },
+  "overrides": [
+    {
+      "files": ["scripts/**/*.test.*", "src/oracles/**"],
+      "excludeFiles": ["src/oracles/line-widths.oracle.test.ts"],
+      "rules": {
+        "landmines/no-test-doubles": "error"
+      }
+    }
+  ],
   "ignorePatterns": ["**/dist/**", "**/node_modules/**"]
 }

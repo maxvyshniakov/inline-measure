@@ -48,7 +48,7 @@ timeout = 300
 [[checks.steps]]
 name = "lint"
 command = ["bun", "run", "lint"]
-inputs = ["src/**", "scripts/**", "package-kit.config.mjs", ".oxlintrc.json", "package.json", "bun.lock"]
+inputs = ["src/**", "scripts/**", "package-kit.config.mjs", "vitest.config.*", ".oxlintrc.json", "package.json", "bun.lock"]
 cheap = true
 timeout = 300
 
@@ -62,7 +62,7 @@ timeout = 300
 [[checks.steps]]
 name = "test"
 command = ["bun", "run", "test"]
-inputs = ["src/**", "scripts/**", "vitest.config.*", "tsconfig*.json", "package.json", "bun.lock"]
+inputs = ["src/**", "scripts/**", ".lanefather.toml", ".oxlintrc.json", "vitest.config.*", "tsconfig*.json", "package.json", "bun.lock"]
 timeout = 300
 
 [[checks.steps]]
