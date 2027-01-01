@@ -1,5 +1,9 @@
 project = "inline-measure"
 
+[tickets]
+outcomes = "required"
+release_comment = true
+
 [checks]
 slots = 1
 prepare = ["bun", "install", "--frozen-lockfile"]
