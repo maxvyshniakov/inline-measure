@@ -2,7 +2,7 @@
 // .lanefather.toml (the pre-push hook) and verify.mjs (CI and the release gate)
 // each list the verification steps. A step in one list only is a check one gate skips.
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { beforeAll, expect, it } from "vitest";
 
@@ -47,19 +47,29 @@ function typecheckedFiles() {
 }
 
 /** Git's `*` crosses directories, so these match at any depth. */
-const trackedScripts = () =>
-  execFileSync("git", ["ls-files", "--", "scripts/*.ts", "scripts/*.tsx"], { cwd: root, encoding: "utf8" })
-    .split("\n")
-    .filter(Boolean);
+const TYPESCRIPT_IN_SCRIPTS = ["scripts/*.ts", "scripts/*.tsx", "scripts/*.mts", "scripts/*.cts"];
+
+/**
+ * The TypeScript under scripts/ in the working tree, where tsc expands its globs too: new files count before
+ * `git add`, deleted ones do not.
+ */
+const scriptsInTree = () =>
+  execFileSync(
+    "git",
+    ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...TYPESCRIPT_IN_SCRIPTS],
+    { cwd: root, encoding: "utf8" },
+  )
+    .split("\0")
+    .filter((file) => file && existsSync(new URL(file, root)));
 
 let lanefather;
 let checked;
-let tracked;
+let scripts;
 
 beforeAll(() => {
   lanefather = readToml(fileURLToPath(new URL("../.lanefather.toml", import.meta.url)));
   checked = new Set(typecheckedFiles());
-  tracked = trackedScripts();
+  scripts = scriptsInTree();
 });
 
 it("runs the same steps in the pre-push hook and in verify", () => {
@@ -79,5 +89,5 @@ it("adds only the documented arguments to those steps under --release", () => {
 });
 
 it("typechecks every TypeScript file under scripts/", () => {
-  expect(tracked.filter((file) => !checked.has(file))).toEqual([]);
+  expect(scripts.filter((file) => !checked.has(file))).toEqual([]);
 });
