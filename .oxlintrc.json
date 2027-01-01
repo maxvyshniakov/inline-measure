@@ -18,10 +18,9 @@
   },
   "overrides": [
     {
-      "files": ["scripts/**/*.test.*", "src/oracles/**"],
-      "excludeFiles": ["src/oracles/line-widths.oracle.test.ts"],
+      "files": ["scripts/**", "src/oracles/**"],
       "rules": {
-        "landmines/no-test-doubles": "error"
+        "landmines/no-test-doubles": ["error", { "allow": { "src/oracles/line-widths.oracle.test.ts": 1 } }]
       }
     }
   ],

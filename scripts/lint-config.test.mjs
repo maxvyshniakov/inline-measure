@@ -9,6 +9,16 @@ import { beforeAll, expect, it } from "vitest";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
+/** Every landmines setting in .oxlintrc.json, its overrides included. */
+const { rules, overrides } = JSON.parse(fs.readFileSync(path.join(root, ".oxlintrc.json"), "utf8"));
+const settings = [{ rules }, ...overrides]
+  .flatMap((scope) => Object.entries(scope.rules))
+  .filter(([name]) => name.startsWith("landmines/"))
+  .map(([name, setting]) => {
+    const [severity, options] = [setting].flat();
+    return { rule: name.slice("landmines/".length), severity, allow: options?.allow ?? {} };
+  });
+
 // Each file breaks the rules named beside it, once each.
 const PLANTED = [
   {
@@ -67,6 +77,16 @@ export default { test: { projects: [
 import { it } from "vitest";
 it("replaces a global", () => { globalThis.fetch = () => Promise.resolve(new Response()); });`,
   },
+  {
+    file: "scripts/planted.fixture.mjs",
+    rules: ["no-test-doubles"],
+    source: "globalThis.fetch = () => Promise.resolve(new Response());",
+  },
+  {
+    file: "src/oracles/planted.oracle.test.ts",
+    rules: ["no-test-doubles"],
+    source: "globalThis.fetch = () => Promise.resolve(new Response());",
+  },
 ];
 
 const CLEAN = [
@@ -90,13 +110,36 @@ it("replaces layout", () => {
   },
 ];
 
-/** Lints the files in a project of their own with this repository's config: the findings of each file, sorted. */
+// The files .oxlintrc.json gives an `allow` count, each with one violation of the rule it allows.
+const ALLOWED = [
+  {
+    file: "src/oracles/line-widths.oracle.test.ts",
+    rule: "no-test-doubles",
+    violation: "globalThis.fetch = () => Promise.resolve(new Response());",
+  },
+];
+
+const allowedCount = ({ rule, file }) => settings.find((setting) => setting.rule === rule && file in setting.allow)?.allow[file] ?? 0;
+
+/** The allowed files, each with `extra` violations more than its count. */
+const allowedFiles = (extra) =>
+  ALLOWED.map((entry) => ({
+    file: entry.file,
+    source: Array(allowedCount(entry) + extra).fill(entry.violation).join("\n"),
+  }));
+
+/**
+ * Lints the files in a project of their own with this repository's config: the findings of each file, sorted.
+ * A finding outside those files gets a key of its own.
+ */
 function lintWithRepositoryConfig(files) {
   const project = fs.mkdtempSync(path.join(os.tmpdir(), "lint-config-"));
   try {
     fs.copyFileSync(path.join(root, ".oxlintrc.json"), path.join(project, ".oxlintrc.json"));
     fs.symlinkSync(path.join(root, "node_modules"), path.join(project, "node_modules"), "dir");
     fs.writeFileSync(path.join(project, "package.json"), "{}");
+    // landmines takes the nearest .git as the project root: without one, a TMPDIR inside tests/ makes every file a test.
+    fs.writeFileSync(path.join(project, ".git"), "");
     for (const { file, source } of files) {
       fs.mkdirSync(path.dirname(path.join(project, file)), { recursive: true });
       fs.writeFileSync(path.join(project, file), source);
@@ -108,26 +151,49 @@ function lintWithRepositoryConfig(files) {
     );
     if (!stdout.startsWith("{")) throw new Error(`oxlint did not report: ${stdout}${stderr}`);
     const { diagnostics } = JSON.parse(stdout);
-    return Object.fromEntries(files.map(({ file }) => [
-      file,
-      diagnostics.filter(({ filename }) => filename === file).map(({ code }) => code).sort(),
-    ]));
+    const findings = Object.fromEntries(files.map(({ file }) => [file, []]));
+    for (const { filename, code } of diagnostics) (findings[filename] ??= []).push(code);
+    for (const codes of Object.values(findings)) codes.sort();
+    return findings;
   } finally {
     fs.rmSync(project, { recursive: true, force: true });
   }
 }
 
+const codes = (names) => names.map((rule) => `landmines(${rule})`).sort();
+const allowEntries = (entries) => entries.map(({ rule, file }) => `${rule} ${file}`).sort();
+
+const enabledRules = [...new Set(settings.filter(({ severity }) => severity !== "off").map(({ rule }) => rule))].sort();
+const plantedRules = [...new Set(PLANTED.flatMap((planted) => planted.rules))].sort();
+const configuredAllowances = allowEntries(
+  settings.flatMap(({ rule, allow }) => Object.keys(allow).map((file) => ({ rule, file }))),
+);
+
 const expectedFindings = Object.fromEntries([
-  ...PLANTED.map(({ file, rules }) => [file, rules.map((rule) => `landmines(${rule})`)]),
-  ...CLEAN.map(({ file }) => [file, []]),
+  ...PLANTED.map((planted) => [planted.file, codes(planted.rules)]),
+  ...[...CLEAN, ...ALLOWED].map(({ file }) => [file, []]),
 ]);
+const expectedExcess = Object.fromEntries(
+  ALLOWED.map((entry) => [entry.file, codes(Array(allowedCount(entry) + 1).fill(entry.rule))]),
+);
 
 let findings;
+let excess;
 
 beforeAll(() => {
-  findings = lintWithRepositoryConfig([...PLANTED, ...CLEAN]);
+  findings = lintWithRepositoryConfig([...PLANTED, ...CLEAN, ...allowedFiles(0)]);
+  excess = lintWithRepositoryConfig(allowedFiles(1));
 });
 
-it("reports each planted violation once and nothing in clean files", () => {
+it("plants a violation of every enabled landmines rule and in every allowed file", () => {
+  expect(plantedRules).toEqual(enabledRules);
+  expect(allowEntries(ALLOWED)).toEqual(configuredAllowances);
+});
+
+it("reports each planted violation once and nothing in clean files or files at their allowed count", () => {
   expect(findings).toEqual(expectedFindings);
+});
+
+it("fails on one violation above the allowed count", () => {
+  expect(excess).toEqual(expectedExcess);
 });
