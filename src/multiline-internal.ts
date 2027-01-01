@@ -102,12 +102,8 @@ export function trimTrailingWhiteSpacePosition(value: string, position: number, 
   return trimmedPosition;
 }
 
-export function trimTrailingCollapsibleSpacePosition(value: string, position: number) {
-  return trimTrailingWhiteSpacePosition(value, position, false);
-}
-
 export function trimTrailingCollapsibleSpaces(value: string) {
-  const trimmedPosition = trimTrailingCollapsibleSpacePosition(value, value.length);
+  const trimmedPosition = trimTrailingWhiteSpacePosition(value, value.length);
   return trimmedPosition === value.length ? value : value.slice(0, trimmedPosition);
 }
 
@@ -148,7 +144,7 @@ export function computeMultilineMinContentWidth({
 
   const contentEnds = new Int32Array(opportunityCount);
   for (let i = 0; i < opportunityCount; i += 1) {
-    contentEnds[i] = trimTrailingCollapsibleSpacePosition(normalized, opportunities[i]!.position);
+    contentEnds[i] = trimTrailingWhiteSpacePosition(normalized, opportunities[i]!.position);
   }
 
   // Row 0 is startPos = 0 (startIndex = -1); row k + 1 is opportunities[k].position.

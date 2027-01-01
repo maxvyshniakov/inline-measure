@@ -1,8 +1,6 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "allowJs": false,
-    "incremental": false,
     "noEmit": true,
     "types": [
       "vite/client",
@@ -17,6 +15,5 @@
   },
   "include": [
     "src/**/*.ts"
-  ],
-  "exclude": []
+  ]
 }

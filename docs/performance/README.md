@@ -19,7 +19,7 @@ bun run check:browser --browser firefox
 bun run check:browser --browser webkit
 bun run verify:fonts
 bun run verify:boxes
-bun run perf:test
+bun run test:perf
 
 # Capture the committed implementation without checking out or changing files.
 bun run perf --ref HEAD --browser chromium --output artifacts/perf/baseline.json
@@ -87,7 +87,7 @@ inconclusive; the report prints their raw milliseconds and percentage anyway.
 
 Use `--scenario '^(mixed|multiline[23])/(fast|exact)/200/warm$'` for the six
 representative mixed-style and multiline scenarios. Baseline and candidate
-must use the same filter. `perf:capture` aliases `perf`. The separate delayed-font
+must use the same filter. The separate delayed-font
 check serves a local font with a real network delay and verifies both reusable
 Canvas measurement and tabular calibration after the font loads.
 It also holds an unrelated font request open while the required face loads,

@@ -47,10 +47,8 @@
     "check:fonts:engine": "node scripts/perf/font-check.mjs",
     "check:boxes:engine": "node scripts/perf/inline-box-check.mjs",
     "test:perf": "node scripts/run-leased.mjs 1 vitest --config vitest.config.ts run scripts/perf/report.test.ts",
-    "perf:capture": "bun run perf",
     "perf:report": "node scripts/perf/print-report.mjs",
     "perf:check-ratios": "node scripts/perf/check-ratios.mjs",
-    "perf:test": "bun run test:perf",
     "verify:fonts": "node scripts/run-leased.mjs 1 node scripts/perf/font-check.mjs",
     "verify:boxes": "node scripts/run-leased.mjs 1 node scripts/perf/inline-box-check.mjs"
   },

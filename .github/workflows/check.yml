@@ -41,5 +41,5 @@ jobs:
       - run: bun run check:browser --browser webkit
       - run: bun run verify:fonts --bundled-firefox
       - run: bun run verify:boxes --bundled-firefox
-      - run: bun run perf:test
+      - run: bun run test:perf
       - run: bun run perf:check-ratios --strict

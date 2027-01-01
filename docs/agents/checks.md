@@ -33,7 +33,7 @@
   `bun run verify` and the pre-push hook do not. `.github/workflows/check.yml` runs a separate `browser` job on
   GitHub-hosted `ubuntu-latest` that installs Playwright Chromium, Firefox (`--bundled-firefox`) and WebKit and runs
   `check:browser` for all three engines, `verify:fonts --bundled-firefox`, `verify:boxes --bundled-firefox`,
-  `perf:test`, and `perf:check-ratios --strict`. Run `verify:browser` locally for changes under `src/` or
+  `test:perf`, and `perf:check-ratios --strict`. Run `verify:browser` locally for changes under `src/` or
   `scripts/perf/`; `-- --keep-going` reports every engine.
 - Independent native-DOM oracle and timing captures:
   [commands, setup, baselines and measurement policy](../performance/README.md).
