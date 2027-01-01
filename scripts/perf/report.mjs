@@ -1,5 +1,26 @@
+// @ts-check
 export const SCHEMA_VERSION = 1;
 
+/**
+ * @typedef {object} Scenario
+ * @property {string} id
+ * @property {number[]} samplesMs
+ * @property {number} medianMs
+ * @property {Record<string, unknown>} counters
+ * @property {{ widths: number[], expectedWidths?: number[], maxErrorPx: number, underflows: number }} correctness
+ */
+
+/**
+ * @typedef {object} Report
+ * @property {number} schemaVersion
+ * @property {string} package
+ * @property {{ name: string, version: string }} browser
+ * @property {{ iterations?: number, workloadDigest?: string, harnessVersion?: number, scenarioPattern?: string, [key: string]: unknown }} environment
+ * @property {number} [timerResolutionMs]
+ * @property {Scenario[]} scenarios
+ */
+
+/** @param {number[]} samples */
 export function summarize(samples) {
   const sorted = [...samples].sort((a, b) => a - b);
   return {
@@ -8,6 +29,7 @@ export function summarize(samples) {
   };
 }
 
+/** @param {number[]} samples */
 function medianInterval(samples) {
   let state = 173;
   const medians = [];
@@ -22,13 +44,19 @@ function medianInterval(samples) {
   return [medians[50], medians[1949]];
 }
 
+/** @param {number[]} samples */
 function interquartileRange(samples) {
   const sorted = [...samples].sort((a, b) => a - b);
   return sorted[Math.floor(sorted.length * 0.75)] - sorted[Math.floor(sorted.length * 0.25)];
 }
 
-// A changed width passes only when it is closer to the same DOM oracle.
+/**
+ * A changed width passes only when it is closer to the same DOM oracle.
+ * @param {Scenario} scenario
+ * @param {Scenario} previous
+ */
 function correctnessErrors(scenario, previous) {
+  /** @type {string[]} */
   const errors = [];
   const widths = scenario.correctness.widths;
   const previousWidths = previous.correctness.widths;
@@ -46,11 +74,16 @@ function correctnessErrors(scenario, previous) {
   return errors;
 }
 
-// Compare only an identical workload, browser and machine. Timing noise is
-// reported, never converted into an arbitrary hard percentage gate.
+/**
+ * Compare only an identical workload, browser and machine. Timing noise is
+ * reported, never converted into an arbitrary hard percentage gate.
+ * @param {Report} current
+ * @param {Report} baseline
+ */
 export function compareReports(current, baseline) {
+  /** @type {string[]} */
   const errors = [];
-  for (const key of ["schemaVersion", "package", "browser", "environment"]) {
+  for (const key of /** @type {const} */ (["schemaVersion", "package", "browser", "environment"])) {
     if (JSON.stringify(current[key]) !== JSON.stringify(baseline[key])) {
       errors.push(`Incompatible ${key}`);
     }
@@ -65,6 +98,7 @@ export function compareReports(current, baseline) {
       return { id: scenario.id };
     }
     errors.push(...correctnessErrors(scenario, previous));
+    /** @param {Scenario} report */
     const spread = (report) => Math.max(...report.samplesMs) - Math.min(...report.samplesMs);
     const baselineIntervalMs = medianInterval(previous.samplesMs);
     const currentIntervalMs = medianInterval(scenario.samplesMs);
@@ -92,14 +126,20 @@ export function compareReports(current, baseline) {
   return { method: "Deterministic bootstrap 95% median intervals; separation must exceed observed IQR or one timer quantum per batch, whichever is larger", errors, scenarios };
 }
 
-// Compare two reports by per-scenario median ratio (afterMs / beforeMs) rather
-// than absolute wall-clock times. Enforces identical workload/schema/package
-// and DOM correctness while allowing an explicit maxRatio threshold.
+/**
+ * Compare two reports by per-scenario median ratio (afterMs / beforeMs) rather
+ * than absolute wall-clock times. Enforces identical workload/schema/package
+ * and DOM correctness while allowing an explicit maxRatio threshold.
+ * @param {Report} current
+ * @param {Report} baseline
+ * @param {{ maxRatio?: number, maxGeoMeanRatio?: number }} [options]
+ */
 export function compareRatios(current, baseline, options = {}) {
   const maxRatio = options.maxRatio ?? 1.1;
   const maxGeoMeanRatio = options.maxGeoMeanRatio ?? 1.05;
+  /** @type {string[]} */
   const errors = [];
-  for (const key of ["schemaVersion", "package"]) {
+  for (const key of /** @type {const} */ (["schemaVersion", "package"])) {
     if (JSON.stringify(current[key]) !== JSON.stringify(baseline[key])) {
       errors.push(`Incompatible ${key}`);
     }

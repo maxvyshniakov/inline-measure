@@ -8,7 +8,8 @@
 - Oracle gaps: `slotfather run -n 1 -- bunx oracle-gaps --package . --config vitest.config.ts --source src/<file>.ts`
   (omit `--source` for a full sweep; `0.0.11+` shares `~/.cache/oracle-gaps/store` across worktrees, reports `uncovered`,
   and supports `oracle-gaps start` / `watch` / `stop`).
-- Types: `bun run typecheck:fast` (the build config only), `bun run typecheck` (build and tests).
+- Types: `bun run typecheck:fast` (the build config only), `bun run typecheck` (build, tests and the
+  TypeScript under `scripts/`; `scripts/verify.test.mjs` fails for a file it misses).
 - Lint: `bun run lint`. It includes the `@interfere/landmines` rules for tests that lie or flake, as errors;
   `scripts/lint-config.test.mjs` plants a violation of each. Fix the finding, never suppress it. Off:
   - `no-test-doubles` outside `scripts/` and `src/oracles/`: happy-dom has no Canvas or layout, so those tests replace

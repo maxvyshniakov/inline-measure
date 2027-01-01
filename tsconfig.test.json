@@ -1,11 +1,13 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
+    "allowJs": true,
     "declaration": false,
     "declarationMap": false
   },
   "include": [
     "src/**/*.ts",
+    "scripts/**/*.ts",
     "vitest.config.ts"
   ]
 }

@@ -2,10 +2,13 @@
 // .lanefather.toml (the pre-push hook) and verify.mjs (CI and the release gate)
 // each list the verification steps. A step in one list only is a check one gate skips.
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { beforeAll, expect, it } from "vitest";
 
 import { buildSteps } from "./verify.mjs";
+
+const root = new URL("../", import.meta.url);
 
 /** Bun reads TOML; Node does not. */
 function readToml(file) {
@@ -33,10 +36,30 @@ function unmetNeeds(toml) {
   );
 }
 
+/** What `bun run typecheck` compiles: the files of every config its command names, as repository paths. */
+function typecheckedFiles() {
+  const { scripts } = JSON.parse(readFileSync(new URL("package.json", root), "utf8"));
+  const configs = [...scripts.typecheck.matchAll(/\btsc\b[^&]*? -p (\S+)/g)].map(([, config]) => config);
+  return configs.flatMap((config) => {
+    const shown = execFileSync("node_modules/.bin/tsc", ["--showConfig", "-p", config], { cwd: root, encoding: "utf8" });
+    return JSON.parse(shown).files.map((file) => file.replace(/^\.\//, ""));
+  });
+}
+
+/** Git's `*` crosses directories, so these match at any depth. */
+const trackedScripts = () =>
+  execFileSync("git", ["ls-files", "--", "scripts/*.ts", "scripts/*.tsx"], { cwd: root, encoding: "utf8" })
+    .split("\n")
+    .filter(Boolean);
+
 let lanefather;
+let checked;
+let tracked;
 
 beforeAll(() => {
   lanefather = readToml(fileURLToPath(new URL("../.lanefather.toml", import.meta.url)));
+  checked = new Set(typecheckedFiles());
+  tracked = trackedScripts();
 });
 
 it("runs the same steps in the pre-push hook and in verify", () => {
@@ -53,4 +76,8 @@ it("adds only the documented arguments to those steps under --release", () => {
   expect(gateSteps({ release: true })).toEqual(
     hookSteps(lanefather).map(({ name, command }) => ({ name, command: [...command, ...(RELEASE_ARGUMENTS[name] ?? [])] })),
   );
+});
+
+it("typechecks every TypeScript file under scripts/", () => {
+  expect(tracked.filter((file) => !checked.has(file))).toEqual([]);
 });
