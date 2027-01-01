@@ -5,7 +5,8 @@
 const LINEBREAK = ["linebreak", "unicode-trie", "fflate"];
 
 export default {
-  // package-kit test-hygiene (bun run check:hygiene): every rule for unit tests; counts only shrink.
+  // package-kit test-hygiene (bun run check:hygiene): every rule; counts only shrink. The browser checks
+  // live in scripts/perf/, which package-kit's default browserChecks globs miss.
   testHygiene: {
     rules: [
       "fixed-sleep",
@@ -14,9 +15,11 @@ export default {
       "classname-split",
       "css-file-read",
       "unasserted-computed-style-spy",
+      "browser-fixed-sleep",
       "unfiltered-console-spy",
       "inline-browser-mock",
     ],
+    browserChecks: ["scripts/perf/*.mjs"],
   },
   packedConsumer: { allowedDependencies: LINEBREAK },
   // A size line in each release's changelog; no byte limit. The main entry loads no dependency.

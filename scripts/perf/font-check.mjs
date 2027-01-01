@@ -13,7 +13,7 @@ const viteCache = await mkdtemp(resolve(tmpdir(), "inline-font-vite-"));
 const server = await createServer({ configFile: false, cacheDir: viteCache, server: { host: "127.0.0.1", port: 0 },
   plugins: [{ name: "late-font-fixture", configureServer(server) {
     server.middlewares.use("/late-inter.woff2", async (request, response) => {
-      // A real asynchronous load, unlike an immediately resolved local() font.
+      // sleep-ok: the server answers late on purpose, a real asynchronous load unlike an immediately resolved local() font.
       await new Promise((resolve) => setTimeout(resolve, request.url.includes("blocker") ? 1000 : 100));
       response.setHeader("Content-Type", "font/woff2");
       response.end(font);

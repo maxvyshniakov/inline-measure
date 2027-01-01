@@ -11,8 +11,9 @@
 - Types: `bun run typecheck:fast` (the build config only), `bun run typecheck` (build and tests).
 - Lint: `bun run lint`.
 - Changelog: `bun run check:changelogs`.
-- Test hygiene: `bun run check:hygiene` after changing a test. The rules are `testHygiene` in `package-kit.config.mjs`;
-  `test-hygiene-baseline.json` is empty, so any finding fails. Fix the test instead of adding to the baseline.
+- Test hygiene: `bun run check:hygiene` after changing a test or a browser check (`scripts/perf/*.mjs`). The rules are
+  `testHygiene` in `package-kit.config.mjs`; `test-hygiene-baseline.json` is empty, so any finding fails. Fix the finding
+  instead of adding to the baseline; a wait that is meant to be fixed takes a `// sleep-ok: <reason>` comment.
 
 ## Full gate
 - `bun run verify` (`scripts/verify.mjs`, leased via `scripts/run-leased.mjs 1`): changelog, `package-kit check`, build,
