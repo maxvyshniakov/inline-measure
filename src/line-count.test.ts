@@ -355,6 +355,7 @@ describe("blind-review regression falsifiers (F1-F6, F9-F10)", () => {
       expect(seenFont).toBe("16px Test");
       countInlineTextLines({ sourceElement, text: "aaaa", width: 100, fontSize: Number.NaN });
       expect(seenFont).toBe("16px Test");
+      expect(spy).toHaveBeenCalledWith(sourceElement);
     } finally {
       spy.mockRestore();
     }

@@ -11,10 +11,12 @@
 - Types: `bun run typecheck:fast` (the build config only), `bun run typecheck` (build and tests).
 - Lint: `bun run lint`.
 - Changelog: `bun run check:changelogs`.
+- Test hygiene: `bun run check:hygiene` after changing a test. The rules are `testHygiene` in `package-kit.config.mjs`;
+  `test-hygiene-baseline.json` is empty, so any finding fails. Fix the test instead of adding to the baseline.
 
 ## Full gate
 - `bun run verify` (`scripts/verify.mjs`, leased via `scripts/run-leased.mjs 1`): changelog, `package-kit check`, build,
-  bundle size, packed consumer, lint, tests, oracles and types. Declarative local/pre-push steps live in `.lanefather.toml` (`lanefather verify`).
+  bundle size, packed consumer, lint, test hygiene, tests, oracles and types. Declarative local/pre-push steps live in `.lanefather.toml` (`lanefather verify`).
 - The pre-push hook runs `lanefather verify`; run it by hand only to reproduce a hook failure.
 - Dependencies: the packed-consumer check lists every package an install may bring (`packedConsumer.allowedDependencies` in
   `package-kit.config.mjs`), transitive ones included. A new one is the owner's decision; never extend the list to clear a failure.

@@ -5,6 +5,19 @@
 const LINEBREAK = ["linebreak", "unicode-trie", "fflate"];
 
 export default {
+  // package-kit test-hygiene (bun run check:hygiene): every rule for unit tests; counts only shrink.
+  testHygiene: {
+    rules: [
+      "fixed-sleep",
+      "timing-assert",
+      "ui-assertion",
+      "classname-split",
+      "css-file-read",
+      "unasserted-computed-style-spy",
+      "unfiltered-console-spy",
+      "inline-browser-mock",
+    ],
+  },
   packedConsumer: { allowedDependencies: LINEBREAK },
   // A size line in each release's changelog; no byte limit. The main entry loads no dependency.
   size: {

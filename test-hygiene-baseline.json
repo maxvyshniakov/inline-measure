@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "rules": {
+    "fixed-sleep": {},
+    "timing-assert": {},
+    "ui-assertion": {},
+    "classname-split": {},
+    "css-file-read": {},
+    "unasserted-computed-style-spy": {},
+    "unfiltered-console-spy": {},
+    "inline-browser-mock": {}
+  }
+}
