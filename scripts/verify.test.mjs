@@ -3,17 +3,19 @@
 // each list the verification steps. A step in one list only is a check one gate skips.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, expect, it } from "vitest";
 
 import { buildSteps } from "./verify.mjs";
 
 const root = new URL("../", import.meta.url);
+const rootPath = fileURLToPath(root);
 
-/** Bun reads TOML; Node does not. */
+/** Bun reads TOML; Node does not. It also reads the bunfig.toml of its working directory. */
 function readToml(file) {
   const code = 'console.log(JSON.stringify(Bun.TOML.parse(await Bun.file(process.argv[1]).text())))';
-  return JSON.parse(execFileSync("bun", ["-e", code, file], { encoding: "utf8" }));
+  return JSON.parse(execFileSync("bun", ["-e", code, file], { cwd: root, encoding: "utf8" }));
 }
 
 /** Steps as `{ name, command }` in name order: Lanefather orders its steps by `needs`. */
@@ -36,9 +38,10 @@ function unmetNeeds(toml) {
   );
 }
 
+const { scripts } = JSON.parse(readFileSync(new URL("package.json", root), "utf8"));
+
 /** What `bun run typecheck` compiles: the files of every config its command names, as repository paths. */
 function typecheckedFiles() {
-  const { scripts } = JSON.parse(readFileSync(new URL("package.json", root), "utf8"));
   const configs = [...scripts.typecheck.matchAll(/\btsc\b[^&]*? -p (\S+)/g)].map(([, config]) => config);
   return configs.flatMap((config) => {
     const shown = execFileSync("node_modules/.bin/tsc", ["--showConfig", "-p", config], { cwd: root, encoding: "utf8" });
@@ -50,27 +53,49 @@ function typecheckedFiles() {
 const TYPESCRIPT_IN_SCRIPTS = ["scripts/*.ts", "scripts/*.tsx", "scripts/*.mts", "scripts/*.cts"];
 
 /**
- * The TypeScript under scripts/ in the working tree, where tsc expands its globs too: new files count before
- * `git add`, deleted ones do not.
+ * The files matching Git pathspecs in the working tree, where tsc and Vitest expand their globs too: new files count
+ * before `git add`, deleted ones do not.
  */
-const scriptsInTree = () =>
-  execFileSync(
-    "git",
-    ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...TYPESCRIPT_IN_SCRIPTS],
-    { cwd: root, encoding: "utf8" },
-  )
+const filesInTree = (...pathspecs) =>
+  execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...pathspecs], {
+    cwd: root,
+    encoding: "utf8",
+  })
     .split("\0")
     .filter((file) => file && existsSync(new URL(file, root)));
 
+/**
+ * The test files a package script runs, as repository paths: Vitest lists the tests its arguments and `-t` select. It
+ * has to load the files for that: a static parse misses the tests `oracleProperty` registers. Loading this file again
+ * does not recurse, because listing runs no hooks.
+ */
+function testFilesRunBy(script) {
+  if (!/^vitest [^&|;]*\brun\b[^&;]*$/.test(script)) throw new Error(`not a single Vitest run: ${script}`);
+  const listed = execFileSync("sh", ["-c", script.replace(/\brun\b/, "list --json --no-static-parse")], {
+    cwd: root,
+    encoding: "utf8",
+    env: { ...process.env, PATH: [path.join(rootPath, "node_modules/.bin"), process.env.PATH].join(path.delimiter) },
+  });
+  return [...new Set(JSON.parse(listed).map(({ file }) => path.relative(rootPath, file)))];
+}
+
+/** Names that say "test", those Vitest does not take included: such a file must fail the check, not be skipped. */
+const isTestFile = (file) =>
+  /\.(test|spec)\.[cm]?[jt]sx?$/.test(file) || /^scripts\/(.*\/)?test-[^/]*\.[cm]?[jt]sx?$/.test(file);
+
 let lanefather;
 let checked;
-let scripts;
+let typescriptFiles;
+let testFiles;
+let run;
 
 beforeAll(() => {
   lanefather = readToml(fileURLToPath(new URL("../.lanefather.toml", import.meta.url)));
   checked = new Set(typecheckedFiles());
-  scripts = scriptsInTree();
-});
+  typescriptFiles = filesInTree(...TYPESCRIPT_IN_SCRIPTS);
+  testFiles = filesInTree("src", "scripts").filter(isTestFile);
+  run = new Set([scripts.test, scripts["test:oracles"]].flatMap(testFilesRunBy));
+}, 60_000);
 
 it("runs the same steps in the pre-push hook and in verify", () => {
   expect(gateSteps()).toEqual(hookSteps(lanefather));
@@ -89,5 +114,9 @@ it("adds only the documented arguments to those steps under --release", () => {
 });
 
 it("typechecks every TypeScript file under scripts/", () => {
-  expect(scripts.filter((file) => !checked.has(file))).toEqual([]);
+  expect(typescriptFiles.filter((file) => !checked.has(file))).toEqual([]);
+});
+
+it("runs every test file under src/ and scripts/ in the test or oracle step", () => {
+  expect(testFiles.filter((file) => !run.has(file))).toEqual([]);
 });

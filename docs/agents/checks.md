@@ -2,6 +2,10 @@
 
 ## Focused
 - Unit tests: `bunx vitest --config vitest.config.ts run src/<file>.test.ts`.
+  `bun run test` runs every `*.test.*` and `*.spec.*` file outside `oracles/` folders; `bun run test:oracles` runs
+  `src/oracles/*.oracle.test.ts`. `scripts/verify.test.mjs` fails for such a file under `src/` or `scripts/`, or a
+  `test-*` file under `scripts/`, that neither runs: another name under `src/oracles/`, or an oracle file with no test
+  that the `-t` of `test:oracles` selects.
 - Oracles: `bun run test:oracles` (`src/oracles/`, fixed seeds, calibrations and determinism only, as in the gate).
   `bun run test` leaves them out. `bun run test:oracles:deep` adds random seeds and 25 times the runs; run it after
   changing `src/multiline-internal.ts`. A failure prints a `Replay:` command. Never weaken a law to clear one.
